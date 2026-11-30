@@ -1,0 +1,37 @@
+-- Film Arşivi – Supabase kurulumu
+-- Supabase Dashboard → SQL Editor'da bir kez çalıştırın.
+
+create table if not exists public.movies (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title text not null,
+  genre text,
+  rating numeric(3,1) check (rating between 1 and 10),
+  watched_date date,
+  notes text
+);
+
+-- Tablo önceden user_id olmadan oluşturulduysa:
+alter table public.movies add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+
+create index if not exists movies_user_id_idx on public.movies(user_id);
+
+alter table public.movies enable row level security;
+
+-- Eski "herkese açık" kurallar varsa kaldır
+drop policy if exists "anon okuma" on public.movies;
+drop policy if exists "anon ekleme" on public.movies;
+drop policy if exists "anon güncelle" on public.movies;
+drop policy if exists "anon silme" on public.movies;
+
+-- Her kullanıcı yalnızca kendi filmlerini görür ve yönetir
+drop policy if exists "Kendi filmlerini oku" on public.movies;
+drop policy if exists "Kendi filmini ekle" on public.movies;
+drop policy if exists "Kendi filmini güncelle" on public.movies;
+drop policy if exists "Kendi filmini sil" on public.movies;
+
+create policy "Kendi filmlerini oku"   on public.movies for select to authenticated using (auth.uid() = user_id);
+create policy "Kendi filmini ekle"     on public.movies for insert to authenticated with check (auth.uid() = user_id);
+create policy "Kendi filmini güncelle" on public.movies for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "Kendi filmini sil"      on public.movies for delete to authenticated using (auth.uid() = user_id);

@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Film Arşivim</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+    };
+  </script>
+
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { scrollbar-width: none; }
+    .fab { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+    .sheet-pad { padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); cursor: pointer; }
+
+    /* Puan kaydırıcısı */
+    input[type="range"].rating { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: #27272a; outline: none; }
+    input[type="range"].rating::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #f59e0b; border: 4px solid #18181b; box-shadow: 0 0 0 2px #f59e0b; cursor: pointer; }
+    input[type="range"].rating::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #f59e0b; border: 4px solid #18181b; box-shadow: 0 0 0 2px #f59e0b; cursor: pointer; }
+
+    .modal-enter { animation: fadeIn .18s ease-out; }
+    .panel-enter { animation: slideUp .22s cubic-bezier(.2,.8,.2,1); }
+    @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes slideUp { from { transform: translateY(24px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+    .toast-enter { animation: toastIn .25s ease-out; }
+    @keyframes toastIn { from { transform: translateY(12px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+    .card { transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
+    @media (hover: hover) { .card:hover { transform: translateY(-2px); border-color: #3f3f46; } }
+  </style>
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 min-h-screen antialiased">
+
+  <!-- ÜST BAŞLIK -->
+  <header class="sticky top-0 z-30 bg-zinc-950/85 backdrop-blur border-b border-zinc-800/70">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 grid place-items-center shrink-0">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">Film Arşivim</h1>
+        <p id="stats" class="text-xs sm:text-sm text-zinc-400 truncate">Yükleniyor…</p>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <button id="addBtnDesktop" style="display:none" class="app-only hidden sm:inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-zinc-950 font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          Film Ekle
+        </button>
+        <div id="userBox" class="hidden items-center gap-2">
+          <span id="userEmail" class="hidden md:block max-w-[180px] truncate text-sm text-zinc-400"></span>
+          <button id="logoutBtn" aria-label="Çıkış yap" title="Çıkış yap" class="w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:bg-zinc-700 text-zinc-300 grid place-items-center">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- GİRİŞ / KAYIT EKRANI -->
+  <section id="authView" class="hidden min-h-[calc(100vh-80px)] grid place-items-center px-4 py-10">
+    <form id="authForm" novalidate class="panel-enter w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-7">
+      <h2 id="authTitle" class="text-xl font-bold">Giriş yap</h2>
+      <p id="authSub" class="text-sm text-zinc-400 mt-1">Arşivine erişmek için hesabınla giriş yap.</p>
+
+      <div class="grid grid-cols-2 gap-1 p-1 mt-5 rounded-xl bg-zinc-950 border border-zinc-800">
+        <button type="button" data-mode="login"  class="auth-tab h-10 rounded-lg text-sm font-semibold">Giriş</button>
+        <button type="button" data-mode="signup" class="auth-tab h-10 rounded-lg text-sm font-semibold">Kayıt ol</button>
+      </div>
+
+      <div class="space-y-4 mt-5">
+        <div>
+          <label for="aEmail" class="block text-sm font-medium text-zinc-300 mb-1.5">E-posta</label>
+          <input id="aEmail" type="email" autocomplete="email" inputmode="email" placeholder="ornek@mail.com"
+            class="w-full h-12 px-4 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 outline-none text-base" />
+        </div>
+        <div>
+          <label for="aPass" class="block text-sm font-medium text-zinc-300 mb-1.5">Şifre</label>
+          <input id="aPass" type="password" autocomplete="current-password" placeholder="En az 6 karakter"
+            class="w-full h-12 px-4 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 outline-none text-base" />
+        </div>
+        <p id="authErr" class="hidden text-sm text-rose-400"></p>
+        <p id="authInfo" class="hidden text-sm text-emerald-400"></p>
+      </div>
+
+      <button type="submit" id="authBtn" class="w-full h-12 mt-6 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-zinc-950 font-bold disabled:opacity-60 disabled:cursor-wait">Giriş yap</button>
+      <button type="button" id="forgotBtn" class="w-full h-11 mt-2 rounded-xl text-sm text-zinc-400 hover:text-zinc-200">Şifremi unuttum</button>
+    </form>
+  </section>
+
+  <main id="appView" class="hidden max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-28 sm:pb-12">
+
+    <!-- Demo modu bilgisi -->
+    <div id="demoBanner" class="hidden mb-5 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm text-sky-100 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="flex-1">
+        <p class="font-semibold">Demo modu</p>
+        <p class="text-sky-100/75">Supabase ayarları boş olduğu için veriler yalnızca bu tarayıcıda saklanıyor. Kodun başındaki <code class="px-1 rounded bg-black/30">SUPABASE_URL</code> ve <code class="px-1 rounded bg-black/30">SUPABASE_ANON_KEY</code> alanlarını doldurunca giriş ekranı ve bulut kaydı devreye girer.</p>
+      </div>
+      <button id="resetDemo" class="shrink-0 h-11 px-4 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 active:bg-sky-500/40 font-semibold">Örnek verilere dön</button>
+    </div>
+
+    <!-- ARAMA / FİLTRE / SIRALAMA -->
+    <section class="space-y-3 mb-5">
+      <div class="flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+          <svg class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Film adına göre ara…" autocomplete="off"
+            class="w-full h-12 pl-11 pr-4 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 outline-none placeholder:text-zinc-500 text-base" />
+        </div>
+        <div class="flex gap-3">
+          <select id="genreFilter" class="sm:hidden flex-1 h-12 px-3 rounded-xl bg-zinc-900 border border-zinc-800 outline-none text-base"></select>
+          <select id="sort" class="flex-1 sm:w-56 h-12 px-3 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-amber-500/60 outline-none text-base">
+            <option value="date_desc">Tarih: Yeni → Eski</option>
+            <option value="date_asc">Tarih: Eski → Yeni</option>
+            <option value="rating_desc">Puan: Yüksek → Düşük</option>
+            <option value="rating_asc">Puan: Düşük → Yüksek</option>
+            <option value="title_asc">Ada göre: A → Z</option>
+          </select>
+        </div>
+      </div>
+      <!-- Tür çipleri (tablet/masaüstü) -->
+      <div id="genreChips" class="hidden sm:flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+    </section>
+
+    <!-- LİSTE -->
+    <section id="list" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"></section>
+
+    <!-- Boş durum -->
+    <div id="empty" class="hidden text-center py-20">
+      <div class="mx-auto w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-800 grid place-items-center text-zinc-500 mb-4">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8Z"/><path d="m4 8 2.5-4h13L17 8M9 4l-2.5 4M14 4l-2.5 4"/></svg>
+      </div>
+      <p id="emptyTitle" class="font-semibold text-zinc-200">Henüz film yok</p>
+      <p id="emptyText" class="text-sm text-zinc-500 mt-1">İlk filmini eklemek için + butonuna dokun.</p>
+    </div>
+  </main>
+
+  <!-- Mobil FAB -->
+  <button id="addBtnMobile" aria-label="Film ekle" style="display:none"
+    class="app-only fab sm:hidden fixed right-5 z-30 w-16 h-16 rounded-2xl bg-amber-500 active:bg-amber-600 text-zinc-950 shadow-xl shadow-amber-500/20 grid place-items-center">
+    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+
+  <!-- EKLE / DÜZENLE MODALI -->
+  <div id="formModal" class="hidden fixed inset-0 z-50">
+    <div class="modal-enter absolute inset-0 bg-black/70 backdrop-blur-sm" data-close></div>
+    <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
+      <form id="movieForm" novalidate
+        class="panel-enter pointer-events-auto w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 sheet-pad">
+        <div class="sm:hidden mx-auto w-10 h-1.5 rounded-full bg-zinc-700 mb-4"></div>
+        <div class="flex items-center justify-between mb-5">
+          <h2 id="formTitle" class="text-lg font-bold">Yeni Film</h2>
+          <button type="button" data-close aria-label="Kapat" class="w-11 h-11 -mr-2 rounded-xl grid place-items-center text-zinc-400 hover:bg-zinc-800 active:bg-zinc-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label for="fTitle" class="block text-sm font-medium text-zinc-300 mb-1.5">Film adı <span class="text-amber-500">*</span></label>
+            <input id="fTitle" type="text" maxlength="200" placeholder="örn. Esaretin Bedeli"
+              class="w-full h-12 px-4 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 outline-none text-base" />
+            <p id="errTitle" class="hidden text-xs text-rose-400 mt-1.5">Film adı gerekli.</p>
+          </div>
+
+          <div>
+            <label for="fGenre" class="block text-sm font-medium text-zinc-300 mb-1.5">Tür</label>
+            <select id="fGenre" class="w-full h-12 px-3 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 outline-none text-base"></select>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="fRating" class="text-sm font-medium text-zinc-300">Puan</label>
+              <span class="text-xs text-zinc-500">1 – 10, yarım puan dahil</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <button type="button" id="ratingMinus" aria-label="Puanı azalt" class="w-12 h-12 shrink-0 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-xl font-bold">−</button>
+              <div class="flex-1">
+                <input id="fRating" class="rating w-full" type="range" min="1" max="10" step="0.5" value="7" />
+              </div>
+              <button type="button" id="ratingPlus" aria-label="Puanı artır" class="w-12 h-12 shrink-0 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-xl font-bold">+</button>
+              <output id="ratingOut" class="w-16 h-12 shrink-0 rounded-xl bg-amber-500/15 text-amber-400 grid place-items-center text-lg font-extrabold tabular-nums">7.0</output>
+            </div>
+          </div>
+
+          <div>
+            <label for="fDate" class="block text-sm font-medium text-zinc-300 mb-1.5">İzlenme tarihi</label>
+            <input id="fDate" type="date"
+              class="w-full h-12 px-4 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 outline-none text-base" />
+          </div>
+
+          <div>
+            <label for="fNotes" class="block text-sm font-medium text-zinc-300 mb-1.5">Kişisel notlar</label>
+            <textarea id="fNotes" rows="4" maxlength="2000" placeholder="Film hakkında düşüncelerin…"
+              class="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 outline-none resize-y text-base"></textarea>
+          </div>
+        </div>
+
+        <div class="flex gap-3 mt-6">
+          <button type="button" data-close class="flex-1 h-12 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 font-semibold">Vazgeç</button>
+          <button type="submit" id="saveBtn" class="flex-[2] h-12 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-zinc-950 font-bold disabled:opacity-60 disabled:cursor-wait">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SİLME ONAY MODALI -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50">
+    <div class="modal-enter absolute inset-0 bg-black/70 backdrop-blur-sm" data-close></div>
+    <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
+      <div class="panel-enter pointer-events-auto w-full sm:max-w-sm bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-3xl p-6 sheet-pad">
+        <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 grid place-items-center mb-4">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+        </div>
+        <h2 class="text-lg font-bold">Filmi sil?</h2>
+        <p class="text-sm text-zinc-400 mt-1"><span id="deleteName" class="text-zinc-200 font-medium"></span> arşivden kalıcı olarak silinecek.</p>
+        <div class="flex gap-3 mt-6">
+          <button type="button" data-close class="flex-1 h-12 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 font-semibold">Vazgeç</button>
+          <button type="button" id="confirmDelete" class="flex-1 h-12 rounded-xl bg-rose-500 hover:bg-rose-400 active:bg-rose-600 text-white font-bold disabled:opacity-60">Sil</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bildirimler -->
+  <div id="toasts" class="fixed z-[60] left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 flex flex-col gap-2 items-center w-[calc(100%-2rem)] max-w-sm pointer-events-none"></div>
+
+  <script>
+    /* ================================================================
+       SUPABASE AYARLARI — kendi bilgilerinizi buraya girin
+       Supabase Dashboard → Project Settings → API
+       ================================================================ */
+    const SUPABASE_URL      = "";   // örn. "https://abcdxyz.supabase.co"
+    const SUPABASE_ANON_KEY = "";   // "anon public" anahtarı
+    const TABLE             = "movies";
+    /* ================================================================ */
+
+    const GENRES = [
+      "Aksiyon", "Animasyon", "Belgesel", "Bilim Kurgu", "Biyografi", "Dram",
+      "Fantastik", "Gerilim", "Gizem", "Komedi", "Korku", "Macera", "Müzikal",
+      "Polisiye", "Romantik", "Savaş", "Suç", "Tarih", "Western", "Diğer"
+    ];
+
+    const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+
+    // Demo modunda gösterilecek örnek filmler
+    const DEMO_SEED = [
+      { id: 1, title: "Esaretin Bedeli", genre: "Dram", rating: 9.5, watched_date: "2026-11-22", notes: "Her izleyişte aynı etkiyi bırakıyor. Final sahnesi efsane." },
+      { id: 2, title: "Ruhların Kaçışı", genre: "Animasyon", rating: 9, watched_date: "2026-11-15", notes: "Ghibli'nin en büyülü filmi. Müzikleri ayrıca dinlenir." },
+      { id: 3, title: "Parazit", genre: "Gerilim", rating: 8.5, watched_date: "2026-11-02", notes: "Ton değişimleri muhteşem; ikinci yarı nefes kesiyor." },
+      { id: 4, title: "Kış Uykusu", genre: "Dram", rating: 8, watched_date: "2026-10-19", notes: "Uzun ama diyaloglar çok güçlü. Kapadokya manzaraları harika." },
+      { id: 5, title: "Başlangıç", genre: "Bilim Kurgu", rating: 9, watched_date: "2026-10-05", notes: "Topaç döndü mü durdu mu? Hâlâ tartışıyoruz." },
+      { id: 6, title: "Büyük Lebowski", genre: "Komedi", rating: 7.5, watched_date: "2026-09-21", notes: null },
+      { id: 7, title: "Hereditary", genre: "Korku", rating: 6.5, watched_date: "2026-09-08", notes: "Atmosfer çok iyi ama son 20 dakika fazla dağıldı." },
+      { id: 8, title: "Mad Max: Fury Road", genre: "Aksiyon", rating: 8.5, watched_date: null, notes: "Tarihi hatırlamıyorum, ama kesin izledim :)" },
+    ];
+
+    // ---------- Veri katmanı (Supabase veya demo/yerel) ----------
+    const LS_KEY = "film-arsivi-demo-v1";
+    let memStore = null;
+    const local = {
+      read() {
+        if (memStore) return memStore;
+        try { const v = JSON.parse(localStorage.getItem(LS_KEY)); if (Array.isArray(v)) return (memStore = v); } catch {}
+        return (memStore = DEMO_SEED.map((m) => ({ ...m })));
+      },
+      write(v) { memStore = v; try { localStorage.setItem(LS_KEY, JSON.stringify(v)); } catch {} },
+      reset() { memStore = null; try { localStorage.removeItem(LS_KEY); } catch {} },
+    };
+
+    const api = {
+      async list() {
+        if (DEMO) return { data: local.read().map((m) => ({ ...m })), error: null };
+        return db.from(TABLE).select("*").order("watched_date", { ascending: false, nullsFirst: false });
+      },
+      async insert(p) {
+        if (DEMO) {
+          const row = { id: Date.now(), created_at: new Date().toISOString(), ...p };
+          local.write([row, ...local.read()]);
+          return { data: { ...row }, error: null };
+        }
+        return db.from(TABLE).insert(p).select().single();
+      },
+      async update(id, p) {
+        if (DEMO) {
+          let row = null;
+          local.write(local.read().map((m) => (m.id === id ? (row = { ...m, ...p }) : m)));
+          return { data: { ...row }, error: null };
+        }
+        return db.from(TABLE).update(p).eq("id", id).select().single();
+      },
+      async remove(id) {
+        if (DEMO) { local.write(local.read().filter((m) => m.id !== id)); return { error: null }; }
+        return db.from(TABLE).delete().eq("id", id);
+      },
+    };
+
+    // ---------- Durum ----------
+    let db = null;
+    let session = null;
+    let authMode = "login";
+    let movies = [];
+    let loading = true;
+    let editingId = null;
+    let deletingId = null;
+    const filters = { search: "", genre: "", sort: "date_desc" };
+
+    // ---------- Yardımcılar ----------
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fmtRating = (r) => (r == null || r === "" ? "–" : Number(r).toFixed(1));
+    const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+    const fmtDate = (s) => {
+      if (!s) return "Tarih yok";
+      const [y, m, d] = s.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+    };
+    const ratingTone = (r) => {
+      if (r == null) return "bg-zinc-800 text-zinc-400";
+      if (r >= 8) return "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30";
+      if (r >= 6) return "bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30";
+      return "bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30";
+    };
+    const barTone = (r) => (r >= 8 ? "bg-emerald-500" : r >= 6 ? "bg-amber-500" : "bg-rose-500");
+    const norm = (s) => String(s ?? "").toLocaleLowerCase("tr-TR");
+
+    function toast(msg, type = "ok") {
+      const el = document.createElement("div");
+      const tone = type === "err" ? "border-rose-500/40 text-rose-200" : "border-emerald-500/40 text-emerald-200";
+      el.className = `toast-enter w-full px-4 py-3 rounded-xl bg-zinc-900/95 backdrop-blur border ${tone} text-sm font-medium shadow-xl`;
+      el.textContent = msg;
+      $("toasts").appendChild(el);
+      setTimeout(() => { el.style.transition = "opacity .3s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, type === "err" ? 4500 : 2500);
+    }
+
+    // ---------- Görünüm geçişi ----------
+    function showApp(show) {
+      $("authView").classList.toggle("hidden", show);
+      $("appView").classList.toggle("hidden", !show);
+      document.querySelectorAll(".app-only").forEach((el) => (el.style.display = show ? "" : "none"));
+      $("userBox").classList.toggle("hidden", !(show && !DEMO));
+      $("userBox").classList.toggle("flex", show && !DEMO);
+      $("userEmail").textContent = session?.user?.email ?? "";
+    }
+
+    // ---------- Kimlik doğrulama (Supabase Auth) ----------
+    const authErrTR = (msg = "") => {
+      const m = msg.toLowerCase();
+      if (m.includes("invalid login")) return "E-posta veya şifre hatalı.";
+      if (m.includes("email not confirmed")) return "E-posta adresin henüz onaylanmamış. Gelen kutunu kontrol et.";
+      if (m.includes("already registered") || m.includes("already been registered")) return "Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.";
+      if (m.includes("password should be")) return "Şifre en az 6 karakter olmalı.";
+      if (m.includes("rate limit") || m.includes("security purposes")) return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
+      if (m.includes("invalid") && m.includes("email")) return "Geçerli bir e-posta adresi gir.";
+      return msg || "Bir hata oluştu.";
+    };
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const signup = mode === "signup";
+      $("authTitle").textContent = signup ? "Hesap oluştur" : "Giriş yap";
+      $("authSub").textContent = signup ? "Kendi film arşivini oluşturmak için kayıt ol." : "Arşivine erişmek için hesabınla giriş yap.";
+      $("authBtn").textContent = signup ? "Kayıt ol" : "Giriş yap";
+      $("aPass").autocomplete = signup ? "new-password" : "current-password";
+      $("forgotBtn").classList.toggle("hidden", signup);
+      document.querySelectorAll(".auth-tab").forEach((b) => {
+        const on = b.dataset.mode === mode;
+        b.className = `auth-tab h-10 rounded-lg text-sm font-semibold transition ${on ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"}`;
+      });
+      authMsg();
+    }
+
+    function authMsg(err = "", info = "") {
+      $("authErr").textContent = err; $("authErr").classList.toggle("hidden", !err);
+      $("authInfo").textContent = info; $("authInfo").classList.toggle("hidden", !info);
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const email = $("aEmail").value.trim(), password = $("aPass").value;
+      if (!email || !password) return authMsg("E-posta ve şifre gerekli.");
+      if (password.length < 6) return authMsg("Şifre en az 6 karakter olmalı.");
+
+      const btn = $("authBtn"), label = btn.textContent;
+      btn.disabled = true; btn.textContent = "Lütfen bekle…"; authMsg();
+      try {
+        if (authMode === "signup") {
+          const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0] } });
+          if (error) return authMsg(authErrTR(error.message));
+          if (!data.session) {
+            setAuthMode("login");
+            authMsg("", "Kayıt alındı! E-postana gelen onay bağlantısına tıklayıp giriş yapabilirsin.");
+          }
+        } else {
+          const { error } = await db.auth.signInWithPassword({ email, password });
+          if (error) return authMsg(authErrTR(error.message));
+        }
+      } finally { btn.disabled = false; btn.textContent = label; }
+    }
+
+    async function forgotPassword() {
+      const email = $("aEmail").value.trim();
+      if (!email) return authMsg("Önce e-posta adresini yaz.");
+      const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
+      if (error) authMsg(authErrTR(error.message));
+      else authMsg("", "Şifre sıfırlama bağlantısı e-postana gönderildi.");
+    }
+
+    function onSession(newSession) {
+      const prevUser = session?.user?.id, nextUser = newSession?.user?.id;
+      session = newSession;
+      if (prevUser === nextUser && prevUser) return;   // yalnızca token yenilendi
+      if (session) { showApp(true); loadMovies(); }
+      else { movies = []; showApp(false); setAuthMode("login"); }
+    }
+
+    async function initSupabase() {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      db.auth.onAuthStateChange((event, s) => {
+        if (event === "PASSWORD_RECOVERY") {
+          const pw = prompt("Yeni şifreni gir (en az 6 karakter):");
+          if (pw && pw.length >= 6) db.auth.updateUser({ password: pw }).then(({ error }) => toast(error ? authErrTR(error.message) : "Şifren güncellendi", error ? "err" : "ok"));
+        }
+        // Supabase çağrılarını bu callback içinde beklememek için bir sonraki tura bırak
+        setTimeout(() => onSession(s), 0);
+      });
+      const { data } = await db.auth.getSession();
+      onSession(data.session);
+    }
+
+    async function loadMovies() {
+      loading = true; render();
+      const { data, error } = await api.list();
+      loading = false;
+      if (error) { console.error(error); toast("Filmler yüklenemedi: " + error.message, "err"); movies = []; }
+      else movies = data || [];
+      render();
+    }
+
+    // ---------- Liste görünümü ----------
+    function getVisible() {
+      const q = norm(filters.search.trim());
+      let list = movies.filter((m) =>
+        (!q || norm(m.title).includes(q)) &&
+        (!filters.genre || m.genre === filters.genre)
+      );
+      const byDate = (a, b, dir) => {
+        if (!a.watched_date && !b.watched_date) return 0;
+        if (!a.watched_date) return 1;     // tarihsizler her zaman sonda
+        if (!b.watched_date) return -1;
+        return dir * a.watched_date.localeCompare(b.watched_date);
+      };
+      const byRating = (a, b, dir) => {
+        const ra = a.rating == null ? null : Number(a.rating), rb = b.rating == null ? null : Number(b.rating);
+        if (ra == null && rb == null) return 0;
+        if (ra == null) return 1;
+        if (rb == null) return -1;
+        return dir * (ra - rb);
+      };
+      const sorters = {
+        date_desc: (a, b) => byDate(a, b, -1) || byRating(a, b, -1),
+        date_asc: (a, b) => byDate(a, b, 1) || byRating(a, b, -1),
+        rating_desc: (a, b) => byRating(a, b, -1) || byDate(a, b, -1),
+        rating_asc: (a, b) => byRating(a, b, 1) || byDate(a, b, -1),
+        title_asc: (a, b) => String(a.title).localeCompare(String(b.title), "tr-TR"),
+      };
+      return list.sort(sorters[filters.sort]);
+    }
+
+    function renderStats() {
+      if (loading && db) { $("stats").textContent = "Yükleniyor…"; return; }
+      const n = movies.length;
+      const rated = movies.filter((m) => m.rating != null);
+      const avg = rated.length ? (rated.reduce((s, m) => s + Number(m.rating), 0) / rated.length).toFixed(1) : "–";
+      $("stats").textContent = n ? `${n} film · ortalama puan ${avg}` : "Arşiv boş";
+    }
+
+    function renderGenreFilters() {
+      const present = GENRES.filter((g) => movies.some((m) => m.genre === g));
+      const extra = [...new Set(movies.map((m) => m.genre).filter((g) => g && !GENRES.includes(g)))];
+      const all = [...present, ...extra];
+      if (filters.genre && !all.includes(filters.genre)) filters.genre = "";
+
+      const count = (g) => movies.filter((m) => !g || m.genre === g).length;
+      const chip = (g, label) => {
+        const active = filters.genre === g;
+        return `<button data-genre="${esc(g)}" class="shrink-0 h-10 px-4 rounded-full text-sm font-medium border transition ${active ? "bg-amber-500 text-zinc-950 border-amber-500" : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600"}">${esc(label)} <span class="${active ? "text-zinc-900/70" : "text-zinc-500"}">${count(g)}</span></button>`;
+      };
+      $("genreChips").innerHTML = chip("", "Tümü") + all.map((g) => chip(g, g)).join("");
+      $("genreFilter").innerHTML = `<option value="">Tüm türler (${count("")})</option>` +
+        all.map((g) => `<option value="${esc(g)}" ${filters.genre === g ? "selected" : ""}>${esc(g)} (${count(g)})</option>`).join("");
+    }
+
+    function cardHTML(m) {
+      const r = m.rating == null ? null : Number(m.rating);
+      return `
+      <article class="card group rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 sm:p-5 flex flex-col">
+        <div class="flex items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <h3 class="font-bold text-base sm:text-lg leading-snug break-words">${esc(m.title)}</h3>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-zinc-400">
+              ${m.genre ? `<span class="px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 font-medium">${esc(m.genre)}</span>` : ""}
+              <span class="inline-flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                ${esc(fmtDate(m.watched_date))}
+              </span>
+            </div>
+          </div>
+          <div class="shrink-0 w-14 h-14 rounded-2xl grid place-items-center ${ratingTone(r)}">
+            <span class="text-xl font-extrabold tabular-nums leading-none">${fmtRating(r)}</span>
+          </div>
+        </div>
+
+        ${r != null ? `<div class="mt-4 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barTone(r)}" style="width:${r * 10}%"></div></div>` : ""}
+
+        ${m.notes ? `<p data-notes class="mt-4 text-sm text-zinc-400 leading-relaxed whitespace-pre-line line-clamp-3 cursor-pointer" title="Tamamını görmek için dokun">${esc(m.notes)}</p>` : ""}
+
+        <div class="mt-auto pt-4 flex gap-2">
+          <button data-edit="${m.id}" class="flex-1 h-11 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-sm font-semibold inline-flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Düzenle
+          </button>
+          <button data-delete="${m.id}" aria-label="Sil" class="w-11 h-11 rounded-xl bg-zinc-800 hover:bg-rose-500/20 hover:text-rose-400 active:bg-rose-500/30 text-zinc-400 grid place-items-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+          </button>
+        </div>
+      </article>`;
+    }
+
+    const skeleton = () => Array.from({ length: 6 }, () => `
+      <div class="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-5 animate-pulse">
+        <div class="flex gap-3"><div class="flex-1 space-y-2"><div class="h-5 bg-zinc-800 rounded w-3/4"></div><div class="h-3 bg-zinc-800 rounded w-1/2"></div></div><div class="w-14 h-14 bg-zinc-800 rounded-2xl"></div></div>
+        <div class="h-1.5 bg-zinc-800 rounded mt-4"></div><div class="h-3 bg-zinc-800 rounded mt-4"></div><div class="h-3 bg-zinc-800 rounded mt-2 w-2/3"></div>
+        <div class="h-11 bg-zinc-800 rounded-xl mt-4"></div>
+      </div>`).join("");
+
+    function render() {
+      renderStats();
+      if (loading && db) { $("list").innerHTML = skeleton(); $("empty").classList.add("hidden"); return; }
+      renderGenreFilters();
+      const list = getVisible();
+      $("list").innerHTML = list.map(cardHTML).join("");
+      const isEmpty = list.length === 0;
+      $("empty").classList.toggle("hidden", !isEmpty);
+      if (isEmpty) {
+        const filtered = movies.length > 0;
+        $("emptyTitle").textContent = filtered ? "Sonuç bulunamadı" : "Henüz film yok";
+        $("emptyText").textContent = filtered ? "Aramayı veya filtreyi değiştirmeyi dene." : "İlk filmini eklemek için “Film Ekle” butonunu kullan.";
+      }
+    }
+
+    // ---------- Modallar ----------
+    function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
+    function closeModal(id) { $(id).classList.add("hidden"); if ($("formModal").classList.contains("hidden") && $("deleteModal").classList.contains("hidden")) document.body.style.overflow = ""; }
+
+    function setRating(v) {
+      v = Math.min(10, Math.max(1, Math.round(Number(v) * 2) / 2));
+      $("fRating").value = v;
+      $("ratingOut").textContent = v.toFixed(1);
+      const pct = ((v - 1) / 9) * 100;
+      $("fRating").style.background = `linear-gradient(to right, #f59e0b ${pct}%, #27272a ${pct}%)`;
+    }
+
+    function openForm(movie = null) {
+      editingId = movie ? movie.id : null;
+      $("formTitle").textContent = movie ? "Filmi Düzenle" : "Yeni Film";
+      $("saveBtn").textContent = movie ? "Güncelle" : "Kaydet";
+      $("fTitle").value = movie?.title ?? "";
+      $("fGenre").innerHTML = `<option value="">Tür seçin…</option>` +
+        [...GENRES, ...(movie?.genre && !GENRES.includes(movie.genre) ? [movie.genre] : [])]
+          .map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+      $("fGenre").value = movie?.genre ?? "";
+      setRating(movie?.rating ?? 7);
+      $("fDate").value = movie ? (movie.watched_date ?? "") : todayStr();
+      $("fDate").max = todayStr();
+      $("fNotes").value = movie?.notes ?? "";
+      $("errTitle").classList.add("hidden");
+      openModal("formModal");
+      if (window.matchMedia("(hover: hover)").matches) setTimeout(() => $("fTitle").focus(), 50);
+    }
+
+    async function saveMovie(e) {
+      e.preventDefault();
+      const title = $("fTitle").value.trim();
+      if (!title) { $("errTitle").classList.remove("hidden"); $("fTitle").focus(); return; }
+
+      const payload = {
+        title,
+        genre: $("fGenre").value || null,
+        rating: Number($("fRating").value),
+        watched_date: $("fDate").value || null,
+        notes: $("fNotes").value.trim() || null,
+      };
+
+      const btn = $("saveBtn"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Kaydediliyor…";
+      const { data, error } = editingId ? await api.update(editingId, payload) : await api.insert(payload);
+      btn.disabled = false; btn.textContent = label;
+
+      if (error) { console.error(error); toast("Kaydedilemedi: " + error.message, "err"); return; }
+      if (editingId) movies = movies.map((m) => (m.id === editingId ? data : m));
+      else movies.unshift(data);
+      toast(editingId ? "Film güncellendi" : "Film eklendi");
+      closeModal("formModal");
+      render();
+    }
+
+    function askDelete(movie) {
+      deletingId = movie.id;
+      $("deleteName").textContent = `“${movie.title}”`;
+      openModal("deleteModal");
+    }
+
+    async function doDelete() {
+      const btn = $("confirmDelete"); btn.disabled = true;
+      const { error } = await api.remove(deletingId);
+      btn.disabled = false;
+      if (error) { console.error(error); toast("Silinemedi: " + error.message, "err"); return; }
+      movies = movies.filter((m) => m.id !== deletingId);
+      closeModal("deleteModal");
+      toast("Film silindi");
+      render();
+    }
+
+    // ---------- Olaylar ----------
+    const findMovie = (id) => movies.find((m) => String(m.id) === String(id));
+
+    $("addBtnDesktop").addEventListener("click", () => openForm());
+    $("addBtnMobile").addEventListener("click", () => openForm());
+    $("movieForm").addEventListener("submit", saveMovie);
+    $("confirmDelete").addEventListener("click", doDelete);
+
+    $("fRating").addEventListener("input", (e) => setRating(e.target.value));
+    $("ratingMinus").addEventListener("click", () => setRating(Number($("fRating").value) - 0.5));
+    $("ratingPlus").addEventListener("click", () => setRating(Number($("fRating").value) + 0.5));
+    $("fTitle").addEventListener("input", () => $("errTitle").classList.add("hidden"));
+
+    document.querySelectorAll("[data-close]").forEach((el) =>
+      el.addEventListener("click", () => closeModal(el.closest("#formModal") ? "formModal" : "deleteModal"))
+    );
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { closeModal("formModal"); closeModal("deleteModal"); }
+    });
+
+    $("search").addEventListener("input", (e) => { filters.search = e.target.value; render(); });
+    $("sort").addEventListener("change", (e) => { filters.sort = e.target.value; render(); });
+    $("genreFilter").addEventListener("change", (e) => { filters.genre = e.target.value; render(); });
+    $("genreChips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-genre]"); if (!b) return;
+      filters.genre = b.dataset.genre; render();
+    });
+
+    $("list").addEventListener("click", (e) => {
+      const edit = e.target.closest("[data-edit]");
+      const del = e.target.closest("[data-delete]");
+      const notes = e.target.closest("[data-notes]");
+      if (edit) openForm(findMovie(edit.dataset.edit));
+      else if (del) askDelete(findMovie(del.dataset.delete));
+      else if (notes) notes.classList.toggle("line-clamp-3");
+    });
+
+    $("authForm").addEventListener("submit", submitAuth);
+    $("forgotBtn").addEventListener("click", forgotPassword);
+    document.querySelectorAll(".auth-tab").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.mode)));
+    $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); toast("Çıkış yapıldı"); });
+    $("resetDemo").addEventListener("click", () => { local.reset(); loadMovies(); toast("Örnek veriler yüklendi"); });
+
+    // ---------- Başlat ----------
+    if (DEMO) {
+      $("demoBanner").classList.remove("hidden");
+      showApp(true);
+      loadMovies();
+    } else {
+      setAuthMode("login");
+      initSupabase();
+    }
+  </script>
+</body>
+</html>

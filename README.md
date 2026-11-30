@@ -1,0 +1,21 @@
+# 🎬 Film Arşivim
+
+Kişisel film arşivi: tek dosya HTML + Tailwind CSS + Supabase. Telefon ve bilgisayara tam uyumlu, koyu tema.
+
+## Özellikler
+- Film ekleme, düzenleme, silme (ad, tür, 1–10 arası buçuklu puan, izlenme tarihi, notlar)
+- Ada göre arama, türe göre filtre, tarihe/puana/ada göre sıralama
+- Supabase Auth ile e-posta + şifre girişi; her kullanıcı yalnızca kendi filmlerini görür (RLS)
+- Supabase ayarları boşsa **demo modu**: örnek verilerle çalışır, veriler tarayıcıda saklanır
+
+## Kurulum
+1. Supabase'de **SQL Editor**'ı açıp `supabase-setup.sql` dosyasını çalıştırın.
+2. `index.html` içinde en üstteki iki alanı doldurun (Project Settings → API):
+   ```js
+   const SUPABASE_URL      = "https://xxxx.supabase.co";
+   const SUPABASE_ANON_KEY = "eyJ...";
+   ```
+3. **Authentication → URL Configuration** bölümünde *Site URL* olarak sitenin adresini (ör. GitHub Pages adresi) girin; onay ve şifre sıfırlama e-postaları buraya yönlendirir.
+4. Dosyayı tarayıcıda açın ya da GitHub Pages ile yayınlayın.
+
+> `anon` anahtarı tarayıcıda görünür olacak şekilde tasarlanmıştır; verileri koruyan şey RLS kurallarıdır. `service_role` anahtarını asla bu dosyaya koymayın.
