@@ -112,7 +112,7 @@
   <main id="appView" class="hidden pb-16">
 
     <!-- Vitrin (hero) -->
-    <section id="hero" class="hidden relative h-[72vh] min-h-[480px] max-h-[760px] overflow-hidden"></section>
+    <section id="hero" class="hidden relative overflow-hidden md:h-[72vh] md:min-h-[480px] md:max-h-[760px]"></section>
 
     <!-- Arama / filtre / sıralama -->
     <section id="toolbar" class="relative z-10 px-4 sm:px-8 lg:px-12">
@@ -122,9 +122,9 @@
           <input id="search" type="search" placeholder="Başlık ara…" autocomplete="off" aria-label="Film adına göre ara"
             class="w-full h-11 pl-11 pr-4 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none placeholder:text-zinc-500 text-base" />
         </div>
-        <div class="flex gap-2">
-          <select id="genreFilter" aria-label="Tür" class="flex-1 md:w-44 h-11 px-3 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none text-base"></select>
-          <select id="sort" aria-label="Sıralama" class="flex-1 md:w-52 h-11 px-3 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none text-base">
+        <div class="grid grid-cols-2 md:flex gap-2">
+          <select id="genreFilter" aria-label="Tür" class="w-full min-w-0 md:w-44 h-11 px-3 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none text-base"></select>
+          <select id="sort" aria-label="Sıralama" class="w-full min-w-0 md:w-52 h-11 px-3 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none text-base">
             <option value="date_desc">Sırala: Önerilen</option>
             <option value="date_asc">Tarih: Eski → Yeni</option>
             <option value="rating_desc">Puan: Yüksek → Düşük</option>
@@ -713,13 +713,13 @@
         <div class="absolute inset-0 bg-gradient-to-r from-ink-900 via-ink-900/75 to-transparent"></div>
         <div class="absolute inset-0 bg-gradient-to-t from-ink-900 via-ink-900/10 to-black/50"></div>
       </div>
-      <div class="relative h-full ${PAD} flex items-end md:items-center gap-10 pb-24 sm:pb-28 pt-24">
-        <div class="max-w-xl hero-fade">
+      <div class="relative md:h-full ${PAD} flex flex-col md:flex-row items-center gap-6 md:gap-10 pb-24 sm:pb-28 pt-24">
+        <div class="max-w-xl hero-fade text-center md:text-left">
           <p class="font-display text-xl tracking-[.18em] text-brand">SON İZLEDİĞİN</p>
           <h1 class="mt-1 text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.03] break-words [text-wrap:balance] drop-shadow-lg">${esc(m.title)}</h1>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-4 text-sm">${meta}</div>
+          <div class="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1 mt-4 text-sm">${meta}</div>
           ${m.notes ? `<p class="mt-4 text-base sm:text-lg text-zinc-100 leading-snug line-clamp-3 drop-shadow">${esc(m.notes)}</p>` : ""}
-          <div class="flex flex-wrap gap-3 mt-6">
+          <div class="flex flex-wrap justify-center md:justify-start gap-3 mt-6">
             <button data-detail="${esc(m.id)}" class="h-11 sm:h-12 px-6 sm:px-7 rounded-md bg-white hover:bg-white/80 text-black font-bold inline-flex items-center gap-2">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
               Detaylar
@@ -730,7 +730,7 @@
             </button>
           </div>
         </div>
-        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" referrerpolicy="no-referrer" class="hero-fade hidden md:block ml-auto mr-4 lg:mr-16 w-52 lg:w-64 aspect-[2/3] object-cover rounded-md shadow-[0_25px_60px_rgba(0,0,0,.8)] ring-1 ring-white/10 rotate-[2.5deg]" onerror="this.remove()" />` : ""}
+        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" referrerpolicy="no-referrer" class="hero-fade order-first md:order-last md:ml-auto md:mr-4 lg:mr-16 w-40 sm:w-48 md:w-52 lg:w-64 aspect-[2/3] object-cover rounded-md shadow-[0_25px_60px_rgba(0,0,0,.8)] ring-1 ring-white/10 rotate-[2.5deg]" onerror="this.remove()" />` : ""}
       </div>`;
     }
 
