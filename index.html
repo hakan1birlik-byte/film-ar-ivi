@@ -189,9 +189,12 @@
             <div class="flex gap-3">
               <div id="fPosterPrev" class="w-16 aspect-[2/3] rounded bg-ink-600 overflow-hidden shrink-0 grid place-items-center text-zinc-500 text-xs"></div>
               <div class="flex-1 min-w-0 space-y-2">
-                <input id="fPoster" type="url" placeholder="Otomatik bulunur ya da resim adresi yapıştır"
+                <input id="fPoster" type="url" placeholder="Resim bağlantısı (isteğe bağlı)"
                   class="w-full h-11 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-sm" />
-                <button type="button" id="findPosterBtn" class="h-10 px-4 rounded bg-white/10 hover:bg-white/20 active:bg-white/25 text-sm font-semibold disabled:opacity-60">Afiş bul</button>
+                <div class="flex flex-wrap gap-2">
+                  <label class="h-10 px-4 rounded bg-white text-black hover:bg-white/80 text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Cihazdan yükle<input id="fPosterFile" type="file" accept="image/*" class="hidden" /></label>
+                  <button type="button" id="findPosterBtn" class="h-10 px-4 rounded bg-white/10 hover:bg-white/20 active:bg-white/25 text-sm font-semibold disabled:opacity-60">Afiş bul</button>
+                </div>
               </div>
             </div>
           </div>
@@ -304,6 +307,8 @@
     // İsteğe bağlı: themoviedb.org ücretsiz API anahtarı (daha isabetli afişler).
     // Boş bırakılırsa afişler Vikipedi'den bulunur.
     const TMDB_API_KEY      = "";
+    // Elle yüklenen görsellerin saklanacağı Supabase Storage klasörü (bucket)
+    const STORAGE_BUCKET    = "posters";
     /* ================================================================ */
 
     const GENRES = [
@@ -471,7 +476,7 @@
       posterRunning = true;
       try {
         for (const m of [...movies]) {
-          if (m.poster_url || posterTried.has(m.id)) continue;
+          if (m.poster_url != null || posterTried.has(m.id)) continue;
           posterTried.add(m.id);
           const url = await findPoster(m.title, m.genre === "Dizi");
           if (!url || !movies.some((x) => x.id === m.id)) continue;
@@ -485,7 +490,7 @@
           render();
         }
       } finally { posterRunning = false; }
-      if (movies.some((m) => !m.poster_url && !posterTried.has(m.id))) fillPosters();
+      if (movies.some((m) => m.poster_url == null && !posterTried.has(m.id))) fillPosters();
     }
 
     const posterHTML = (m, cls) => `
@@ -805,7 +810,11 @@
         <div class="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/40 to-transparent"></div>
       </div>
       <div class="relative ${"px-5 sm:px-8"} -mt-24 sm:-mt-32 flex items-end gap-4 sm:gap-6">
-        ${posterHTML(m, "w-28 sm:w-40 !rounded-md shadow-[0_15px_40px_rgba(0,0,0,.7)]")}
+        <button type="button" data-poster-panel aria-label="Görseli değiştir" class="relative shrink-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          ${posterHTML(m, "w-28 sm:w-40 !rounded-md shadow-[0_15px_40px_rgba(0,0,0,.7)]")}
+          <span class="absolute inset-x-1.5 bottom-1.5 h-8 rounded bg-black/80 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Değiştir</span>
+          <span id="posterBusy" class="hidden absolute inset-0 rounded-md bg-black/70 grid place-items-center text-xs font-semibold">Yükleniyor…</span>
+        </button>
         <div class="min-w-0 flex-1 pb-1">
           <h2 class="text-2xl sm:text-3xl font-black leading-tight break-words">${esc(m.title)}</h2>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm">
@@ -814,6 +823,21 @@
           </div>
           <p class="text-sm text-zinc-400 mt-1">${esc(m.watched_date ? fmtDate(m.watched_date) + " tarihinde izlendi" : "İzlenme tarihi yok")}</p>
         </div>
+      </div>
+      <div id="posterPanel" class="hidden mx-5 sm:mx-8 mt-5 p-4 rounded-md bg-ink-700 space-y-3">
+        <div class="flex items-center justify-between">
+          <p class="font-semibold">Görseli değiştir</p>
+          ${m.poster_url ? `<button type="button" data-poster-remove class="text-sm text-zinc-400 hover:text-white underline">Görseli kaldır</button>` : ""}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="h-11 rounded bg-white text-black hover:bg-white/80 font-bold inline-flex items-center justify-center gap-2 cursor-pointer text-sm"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg> Cihazdan seç<input type="file" accept="image/*" data-poster-file class="hidden" /></label>
+          <button type="button" data-poster-auto class="h-11 rounded bg-white/10 hover:bg-white/20 font-semibold text-sm">Otomatik bul</button>
+        </div>
+        <div class="flex gap-2">
+          <input data-poster-url type="url" placeholder="ya da resim bağlantısı yapıştır" class="flex-1 min-w-0 h-11 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-sm" />
+          <button type="button" data-poster-save class="h-11 px-4 rounded bg-brand hover:bg-brand-hover font-bold text-sm">Kaydet</button>
+        </div>
+        <p class="text-xs text-zinc-500">Bilgisayarda bir resmi bu pencereye sürükleyip bırakman da yeterli.</p>
       </div>
       <div class="px-5 sm:px-8 pt-5 pb-7">
         ${m.notes ? `<p class="text-[15px] leading-relaxed text-zinc-200 whitespace-pre-line">${esc(m.notes)}</p>` : `<p class="text-sm text-zinc-500 italic">Henüz not eklenmemiş.</p>`}
@@ -834,6 +858,67 @@
       if (!m) { closeModal("detailModal"); return; }
       $("detailBody").innerHTML = detailHTML(m);
     }
+    // ---------- Elle görsel ekleme ----------
+    async function resizeImage(file, maxW = 600) {
+      const src = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Görsel okunamadı.")); i.src = src; });
+        const scale = Math.min(1, maxW / img.naturalWidth);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        return await new Promise((res) => c.toBlob(res, "image/jpeg", 0.85));
+      } finally { URL.revokeObjectURL(src); }
+    }
+    const blobToDataURL = (b) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
+
+    async function uploadPoster(file, key) {
+      if (!file || !/^image\//.test(file.type)) throw new Error("Lütfen bir resim dosyası seç.");
+      const blob = await resizeImage(file, DEMO ? 400 : 600);
+      if (DEMO) return blobToDataURL(blob);
+      const path = `${session.user.id}/${key}-${Date.now()}.jpg`;
+      const { error } = await db.storage.from(STORAGE_BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+      if (error) throw new Error(/bucket/i.test(error.message) ? "Görsel klasörü yok: supabase-setup.sql dosyasını tekrar çalıştır." : error.message);
+      return db.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+    }
+
+    async function setPoster(id, url) {
+      const { data, error } = await api.update(id, { poster_url: url });
+      if (error) { console.error(error); toast("Görsel kaydedilemedi: " + error.message, "err"); return false; }
+      posterTried.add(id);
+      movies = movies.map((m) => (m.id === id ? data : m));
+      render();
+      toast(url ? "Görsel güncellendi" : "Görsel kaldırıldı");
+      return true;
+    }
+
+    const posterBusy = (on) => $("posterBusy")?.classList.toggle("hidden", !on);
+
+    async function posterFromFile(file) {
+      if (detailId == null || !file) return;
+      posterBusy(true);
+      try { await setPoster(detailId, await uploadPoster(file, detailId)); }
+      catch (err) { toast(err.message, "err"); }
+      finally { posterBusy(false); }
+    }
+
+    async function posterFromUrl() {
+      const url = document.querySelector("[data-poster-url]")?.value.trim();
+      if (!/^(https?:\/\/|data:image\/)/i.test(url || "")) return toast("Geçerli bir resim bağlantısı yapıştır (https://…).", "err");
+      await setPoster(detailId, url);
+    }
+
+    async function posterAuto() {
+      const m = findMovie(detailId);
+      if (!m) return;
+      posterBusy(true);
+      delete posterCache[loose(m.title) + (m.genre === "Dizi" ? "|dizi" : "")];
+      const url = await findPoster(m.title, m.genre === "Dizi");
+      posterBusy(false);
+      if (url) await setPoster(m.id, url);
+      else toast("Otomatik görsel bulunamadı. Cihazından yükleyebilir ya da bağlantı yapıştırabilirsin.", "err");
+    }
+
     function openDetail(id) {
       const m = findMovie(id);
       if (!m) return;
@@ -886,7 +971,7 @@
         rating: Number($("fRating").value),
         watched_date: $("fDate").value || null,
         notes: $("fNotes").value.trim() || null,
-        poster_url: $("fPoster").value.trim() || null,
+        poster_url: $("fPoster").value.trim() || (editingId && findMovie(editingId)?.poster_url === "" ? "" : null),
       };
 
       const btn = $("saveBtn"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Kaydediliyor…";
@@ -1080,8 +1165,12 @@
 
     // Tüm sayfa için tek tıklama dinleyicisi (kutucuklar, vitrin, detay, sıra okları)
     document.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import]");
+      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove]");
       if (!t) return;
+      if (t.dataset.posterPanel != null) { $("posterPanel")?.classList.toggle("hidden"); return; }
+      if (t.dataset.posterAuto != null) return posterAuto();
+      if (t.dataset.posterSave != null) return posterFromUrl();
+      if (t.dataset.posterRemove != null) return setPoster(detailId, "");
       if (t.dataset.detail != null) return openDetail(t.dataset.detail);
       if (t.dataset.edit != null) { const m = findMovie(t.dataset.edit); closeModal("detailModal"); return openForm(m); }
       if (t.dataset.delete != null) { const m = findMovie(t.dataset.delete); closeModal("detailModal"); return askDelete(m); }
@@ -1100,6 +1189,26 @@
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
+
+    // Detayda dosya seçimi ve sürükle-bırak
+    document.addEventListener("change", (e) => {
+      if (e.target.matches("[data-poster-file]")) posterFromFile(e.target.files?.[0]);
+    });
+    $("detailModal").addEventListener("dragover", (e) => { e.preventDefault(); });
+    $("detailModal").addEventListener("drop", (e) => {
+      e.preventDefault();
+      const f = [...(e.dataTransfer?.files || [])].find((x) => /^image\//.test(x.type));
+      if (f) posterFromFile(f);
+    });
+    // Düzenleme formunda cihazdan yükleme
+    $("fPosterFile").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0]; e.target.value = "";
+      if (!f) return;
+      $("fPosterPrev").innerHTML = '<span class="text-[10px]">Yükleniyor…</span>';
+      try { $("fPoster").value = await uploadPoster(f, editingId ?? "yeni"); }
+      catch (err) { toast(err.message, "err"); }
+      updatePosterPreview();
+    });
 
     $("search").addEventListener("input", (e) => { filters.search = e.target.value; render(); });
     $("sort").addEventListener("change", (e) => { filters.sort = e.target.value; render(); });

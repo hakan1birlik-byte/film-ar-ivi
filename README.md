@@ -7,6 +7,7 @@ Kişisel film arşivi: tek dosya HTML + Tailwind CSS + Supabase. Telefon ve bilg
 - Ada göre arama, türe göre filtre, tarihe/puana/ada göre sıralama
 - Supabase Auth ile e-posta + şifre girişi; her kullanıcı yalnızca kendi filmlerini görür (RLS)
 - Film afişleri otomatik bulunur (Vikipedi; isteğe bağlı TMDB anahtarıyla daha isabetli)
+- Afişe tıklayıp görseli elle değiştirme: cihazdan yükleme (telefon galerisi dahil), sürükle-bırak, bağlantı yapıştırma, kaldırma
 - Netflix izleme geçmişi (NetflixViewingHistory.csv) veya başka bir CSV'den toplu içe aktarma; dizi bölümleri tek kayıtta birleşir
 - Supabase ayarları boşsa **demo modu**: örnek verilerle çalışır, veriler tarayıcıda saklanır
 

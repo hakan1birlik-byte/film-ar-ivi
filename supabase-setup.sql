@@ -39,3 +39,19 @@ create policy "Kendi filmlerini oku"   on public.movies for select to authentica
 create policy "Kendi filmini ekle"     on public.movies for insert to authenticated with check (auth.uid() = user_id);
 create policy "Kendi filmini güncelle" on public.movies for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Kendi filmini sil"      on public.movies for delete to authenticated using (auth.uid() = user_id);
+
+-- ------------------------------------------------------------------
+-- Elle yüklenen afişler için Storage klasörü (herkes okuyabilir,
+-- her kullanıcı yalnızca kendi klasörüne yükleyip silebilir)
+-- ------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('posters', 'posters', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Kendi afişini yükle" on storage.objects;
+drop policy if exists "Kendi afişini sil" on storage.objects;
+
+create policy "Kendi afişini yükle" on storage.objects for insert to authenticated
+  with check (bucket_id = 'posters' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "Kendi afişini sil" on storage.objects for delete to authenticated
+  using (bucket_id = 'posters' and (storage.foldername(name))[1] = auth.uid()::text);
