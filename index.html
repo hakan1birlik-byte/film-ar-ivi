@@ -143,7 +143,7 @@
     </section>
 
     <!-- LİSTE -->
-    <section id="list" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"></section>
+    <section id="list" class="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3"></section>
 
     <!-- Boş durum -->
     <div id="empty" class="hidden text-center py-20">
@@ -672,7 +672,7 @@
       return `
       <article class="card group rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 sm:p-5 flex flex-col">
         <div class="flex items-start gap-4">
-          ${posterHTML(m, "w-20 sm:w-24")}
+          ${posterHTML(m, "w-20 sm:w-[5.5rem]")}
           <div class="min-w-0 flex-1 flex flex-col self-stretch">
             <div class="flex items-start gap-3">
               <h3 class="min-w-0 flex-1 font-bold text-base sm:text-lg leading-snug break-words">${esc(m.title)}</h3>
