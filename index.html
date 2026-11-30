@@ -466,7 +466,7 @@
 
     // ---------- Afiş bulma (TMDB → Türkçe Vikipedi → İngilizce Vikipedi) ----------
     const loose = (s) => norm(String(s ?? "").replace(/\s*\(.*?\)\s*/g, " ")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const PCACHE_KEY = "film-arsivi-posters-v1";
+    const PCACHE_KEY = "film-arsivi-posters-v2";
     let posterCache = {};
     try { posterCache = JSON.parse(localStorage.getItem(PCACHE_KEY)) || {}; } catch {}
 
@@ -496,6 +496,30 @@
       return best ? best.split("?")[0] : null;
     }
 
+    // Önce doğrudan sayfa adıyla dene: "Ad (dizi)", "Ad (film)", sonra "Ad"
+    async function wikiDirect(lang, title, isSeries) {
+      const t = title.trim();
+      const cands = lang === "tr" ? (isSeries ? [`${t} (dizi)`, `${t} (TV dizisi)`] : [`${t} (film)`])
+                                  : (isSeries ? [`${t} (TV series)`, `${t} (miniseries)`] : [`${t} (film)`]);
+      const url = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent([...cands, t].join("|"))}` +
+        `&redirects=1&prop=pageimages|pageprops&ppprop=disambiguation&piprop=thumbnail&pithumbsize=500&pilicense=any&format=json&origin=*`;
+      const q = (await (await fetch(url)).json()).query || {};
+      const hop = (name, list) => (list || []).find((x) => x.from === name)?.to || name;
+      const pages = Object.values(q.pages || {});
+      const resolve = (name) => pages.find((p) => p.title === hop(hop(name, q.normalized), q.redirects));
+      const usable = (p) => p && p.missing === undefined && !(p.pageprops && "disambiguation" in p.pageprops);
+      const img = (p) => { const src = p?.thumbnail?.source; return src && !/logo/i.test(src) ? src.split("?")[0] : null; };
+      let specific = false;
+      for (const c of cands) {
+        const p = resolve(c);
+        if (!usable(p)) continue;
+        specific = true;
+        if (img(p)) return img(p);
+      }
+      if (!specific) { const p = resolve(t); if (usable(p) && img(p)) return img(p); }
+      return null;
+    }
+
     async function findPoster(title, isSeries = false) {
       const key = loose(title) + (isSeries ? "|dizi" : "");
       if (!key) return null;
@@ -503,7 +527,9 @@
       let url = null, failed = false;
       const tries = [
         () => (TMDB_API_KEY ? tmdbPoster(title, isSeries) : null),
+        () => wikiDirect("tr", title, isSeries),
         () => wikiPoster("tr", title, isSeries ? "dizi" : "film"),
+        () => wikiDirect("en", title, isSeries),
         () => wikiPoster("en", title, isSeries ? "TV series" : "film"),
       ];
       for (const t of tries) {
@@ -545,7 +571,7 @@
     const posterHTML = (m, cls) => `
       <div class="${cls} relative shrink-0 aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-white/5 grid place-items-center">
         <span class="text-2xl font-extrabold text-zinc-600">${esc((m.title || "?").trim().charAt(0).toLocaleUpperCase("tr-TR"))}</span>
-        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()" />` : ""}
+        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onload="this.previousElementSibling.style.opacity=0" onerror="this.remove()" />` : ""}
       </div>`;
 
     function toast(msg, type = "ok") {
@@ -753,7 +779,7 @@
         <div class="absolute inset-0 grid place-items-center p-3 bg-gradient-to-br from-zinc-700 via-zinc-800 to-black">
           <span class="text-center text-sm font-bold text-zinc-100 line-clamp-4">${esc(m.title)}</span>
         </div>
-        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()" />` : ""}
+        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onload="this.previousElementSibling.style.opacity=0" onerror="this.remove()" />` : ""}
         ${(() => {
           const bits = [m.platform ? platLabel(m.platform) : "", epShort(m) ? `<span class="text-white font-semibold">${epShort(m)}</span>` : "", m.watched_date ? `<span>${relTime(m.watched_date)}</span>` : ""].filter(Boolean);
           if (!bits.length) return `
