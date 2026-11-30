@@ -9,11 +9,15 @@ create table if not exists public.movies (
   genre text,
   rating numeric(3,1) check (rating between 1 and 10),
   watched_date date,
-  notes text
+  notes text,
+  poster_url text
 );
 
 -- Tablo önceden user_id olmadan oluşturulduysa:
 alter table public.movies add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+
+-- Afiş sütunu (sonradan eklendi)
+alter table public.movies add column if not exists poster_url text;
 
 create index if not exists movies_user_id_idx on public.movies(user_id);
 

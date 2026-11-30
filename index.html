@@ -59,6 +59,10 @@
         <p id="stats" class="text-xs sm:text-sm text-zinc-400 truncate">Yükleniyor…</p>
       </div>
       <div class="ml-auto flex items-center gap-2">
+        <button id="importBtn" style="display:none" title="Netflix / CSV içe aktar" aria-label="İçe aktar" class="app-only h-11 px-3 sm:px-4 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:bg-zinc-700 text-zinc-200 font-semibold inline-flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span class="hidden sm:inline">İçe aktar</span>
+        </button>
         <button id="addBtnDesktop" style="display:none" class="app-only hidden sm:inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-zinc-950 font-semibold transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           Film Ekle
@@ -180,6 +184,18 @@
           </div>
 
           <div>
+            <label for="fPoster" class="block text-sm font-medium text-zinc-300 mb-1.5">Afiş</label>
+            <div class="flex gap-3">
+              <div id="fPosterPrev" class="w-16 aspect-[2/3] rounded-lg bg-zinc-800 overflow-hidden shrink-0 grid place-items-center text-zinc-600 text-xs"></div>
+              <div class="flex-1 min-w-0 space-y-2">
+                <input id="fPoster" type="url" placeholder="Otomatik bulunur ya da resim adresi yapıştır"
+                  class="w-full h-11 px-3 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 outline-none text-sm" />
+                <button type="button" id="findPosterBtn" class="h-10 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-sm font-semibold disabled:opacity-60">Afiş bul</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
             <label for="fGenre" class="block text-sm font-medium text-zinc-300 mb-1.5">Tür</label>
             <select id="fGenre" class="w-full h-12 px-3 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 outline-none text-base"></select>
           </div>
@@ -220,6 +236,47 @@
     </div>
   </div>
 
+  <!-- İÇE AKTARMA MODALI -->
+  <div id="importModal" class="hidden fixed inset-0 z-50">
+    <div class="modal-enter absolute inset-0 bg-black/70 backdrop-blur-sm" data-close></div>
+    <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
+      <div class="panel-enter pointer-events-auto w-full sm:max-w-xl max-h-[92vh] flex flex-col bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 sheet-pad">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold">İzleme geçmişini içe aktar</h2>
+          <button type="button" data-close aria-label="Kapat" class="w-11 h-11 -mr-2 rounded-xl grid place-items-center text-zinc-400 hover:bg-zinc-800 active:bg-zinc-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <div id="importIntro" class="text-sm text-zinc-400 space-y-3">
+          <ol class="list-decimal pl-5 space-y-1">
+            <li><a class="text-amber-400 underline" href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener">netflix.com/viewingactivity</a> sayfasını aç (doğru profili seç).</li>
+            <li>Sayfanın en altındaki <b class="text-zinc-200">“Tümünü indir”</b> bağlantısına tıkla.</li>
+            <li>İnen <b class="text-zinc-200">NetflixViewingHistory.csv</b> dosyasını aşağıdan seç.</li>
+          </ol>
+          <p class="text-xs text-zinc-500">Başlık ve tarih sütunu olan başka CSV dosyaları da çalışır. Diziler bölüm bölüm değil, dizi adıyla tek kayıt olarak eklenir; arşivde olanlar atlanır.</p>
+          <label class="flex items-center justify-center gap-2 h-12 rounded-xl border-2 border-dashed border-zinc-700 hover:border-amber-500/60 text-zinc-200 font-semibold cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            CSV dosyası seç
+            <input id="importFile" type="file" accept=".csv,text/csv" class="hidden" />
+          </label>
+        </div>
+
+        <div id="importPreview" class="hidden flex-1 min-h-0 flex flex-col">
+          <div class="flex items-center justify-between gap-3 text-sm mb-2">
+            <p id="importSummary" class="text-zinc-400"></p>
+            <label class="flex items-center gap-2 text-zinc-300 shrink-0 cursor-pointer"><input id="importAll" type="checkbox" class="w-5 h-5 accent-amber-500" checked /> Tümü</label>
+          </div>
+          <div id="importList" class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-zinc-800 divide-y divide-zinc-800"></div>
+          <div class="flex gap-3 mt-4">
+            <button type="button" id="importBack" class="flex-1 h-12 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 font-semibold">Başka dosya</button>
+            <button type="button" id="importGo" class="flex-[2] h-12 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-zinc-950 font-bold disabled:opacity-60">Ekle</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SİLME ONAY MODALI -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50">
     <div class="modal-enter absolute inset-0 bg-black/70 backdrop-blur-sm" data-close></div>
@@ -249,10 +306,13 @@
     const SUPABASE_URL      = "";   // örn. "https://abcdxyz.supabase.co"
     const SUPABASE_ANON_KEY = "";   // "anon public" anahtarı
     const TABLE             = "movies";
+    // İsteğe bağlı: themoviedb.org ücretsiz API anahtarı (daha isabetli afişler).
+    // Boş bırakılırsa afişler Vikipedi'den bulunur.
+    const TMDB_API_KEY      = "";
     /* ================================================================ */
 
     const GENRES = [
-      "Aksiyon", "Animasyon", "Belgesel", "Bilim Kurgu", "Biyografi", "Dram",
+      "Aksiyon", "Animasyon", "Belgesel", "Bilim Kurgu", "Biyografi", "Dizi", "Dram",
       "Fantastik", "Gerilim", "Gizem", "Komedi", "Korku", "Macera", "Müzikal",
       "Polisiye", "Romantik", "Savaş", "Suç", "Tarih", "Western", "Diğer"
     ];
@@ -305,6 +365,21 @@
         }
         return db.from(TABLE).update(p).eq("id", id).select().single();
       },
+      async insertMany(list) {
+        if (DEMO) {
+          const now = Date.now();
+          const rows = list.map((p, i) => ({ id: now + i, created_at: new Date().toISOString(), ...p }));
+          local.write([...rows, ...local.read()]);
+          return { data: rows.map((r) => ({ ...r })), error: null };
+        }
+        const out = [];
+        for (let i = 0; i < list.length; i += 300) {
+          const { data, error } = await db.from(TABLE).insert(list.slice(i, i + 300)).select();
+          if (error) return { data: out, error };
+          out.push(...data);
+        }
+        return { data: out, error: null };
+      },
       async remove(id) {
         if (DEMO) { local.write(local.read().filter((m) => m.id !== id)); return { error: null }; }
         return db.from(TABLE).delete().eq("id", id);
@@ -339,6 +414,90 @@
     };
     const barTone = (r) => (r >= 8 ? "bg-emerald-500" : r >= 6 ? "bg-amber-500" : "bg-rose-500");
     const norm = (s) => String(s ?? "").toLocaleLowerCase("tr-TR");
+
+    // ---------- Afiş bulma (TMDB → Türkçe Vikipedi → İngilizce Vikipedi) ----------
+    const loose = (s) => norm(String(s ?? "").replace(/\s*\(.*?\)\s*/g, " ")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const PCACHE_KEY = "film-arsivi-posters-v1";
+    let posterCache = {};
+    try { posterCache = JSON.parse(localStorage.getItem(PCACHE_KEY)) || {}; } catch {}
+
+    async function tmdbPoster(title, isSeries) {
+      const r = await fetch(`https://api.themoviedb.org/3/search/${isSeries ? "tv" : "multi"}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=tr-TR&query=${encodeURIComponent(title)}`);
+      const j = await r.json();
+      const hit = (j.results || []).find((x) => x.poster_path && (isSeries || x.media_type === "movie" || x.media_type === "tv"));
+      return hit ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : null;
+    }
+
+    async function wikiPoster(lang, title, hint) {
+      const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(title + " " + hint)}` +
+        `&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=500&pilicense=any&format=json&origin=*`;
+      const j = await (await fetch(url)).json();
+      const want = loose(title);
+      let best = null, bestScore = 0;
+      Object.values(j.query?.pages || {}).sort((a, b) => a.index - b.index).forEach((p) => {
+        const src = p.thumbnail?.source;
+        if (!src) return;
+        const t = loose(p.title);
+        let score = 0;
+        if (t === want) score = 3;
+        else if (t.startsWith(want) && /\(.*(film|dizi|sezon|season|series|\d{4}).*\)/i.test(p.title)) score = /sezon|season/i.test(p.title) ? 2 : 2.5;
+        if (score && /logo/i.test(src)) score -= 2;
+        if (score > bestScore) { best = src; bestScore = score; }
+      });
+      return best ? best.split("?")[0] : null;
+    }
+
+    async function findPoster(title, isSeries = false) {
+      const key = loose(title) + (isSeries ? "|dizi" : "");
+      if (!key) return null;
+      if (key in posterCache) return posterCache[key] || null;
+      let url = null, failed = false;
+      const tries = [
+        () => (TMDB_API_KEY ? tmdbPoster(title, isSeries) : null),
+        () => wikiPoster("tr", title, isSeries ? "dizi" : "film"),
+        () => wikiPoster("en", title, isSeries ? "TV series" : "film"),
+      ];
+      for (const t of tries) {
+        try { url = await t(); } catch { failed = true; }
+        if (url) break;
+      }
+      if (url || !failed) {
+        posterCache[key] = url || "";
+        try { localStorage.setItem(PCACHE_KEY, JSON.stringify(posterCache)); } catch {}
+      }
+      return url;
+    }
+
+    // Afişi olmayan kayıtlar için arka planda sırayla afiş bulup kaydeder
+    let posterRunning = false;
+    const posterTried = new Set();
+    async function fillPosters() {
+      if (posterRunning) return;
+      posterRunning = true;
+      try {
+        for (const m of [...movies]) {
+          if (m.poster_url || posterTried.has(m.id)) continue;
+          posterTried.add(m.id);
+          const url = await findPoster(m.title, m.genre === "Dizi");
+          if (!url || !movies.some((x) => x.id === m.id)) continue;
+          const { data, error } = await api.update(m.id, { poster_url: url });
+          if (error) {
+            console.error(error);
+            if (/poster_url/i.test(error.message)) { toast("Afişleri kaydetmek için supabase-setup.sql dosyasını tekrar çalıştır.", "err"); break; }
+            continue;
+          }
+          movies = movies.map((x) => (x.id === m.id ? data : x));
+          render();
+        }
+      } finally { posterRunning = false; }
+      if (movies.some((m) => !m.poster_url && !posterTried.has(m.id))) fillPosters();
+    }
+
+    const posterHTML = (m, cls) => `
+      <div class="${cls} relative shrink-0 aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-white/5 grid place-items-center">
+        <span class="text-2xl font-extrabold text-zinc-600">${esc((m.title || "?").trim().charAt(0).toLocaleUpperCase("tr-TR"))}</span>
+        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()" />` : ""}
+      </div>`;
 
     function toast(msg, type = "ok") {
       const el = document.createElement("div");
@@ -451,6 +610,7 @@
       if (error) { console.error(error); toast("Filmler yüklenemedi: " + error.message, "err"); movies = []; }
       else movies = data || [];
       render();
+      fillPosters();
     }
 
     // ---------- Liste görünümü ----------
@@ -511,9 +671,15 @@
       const r = m.rating == null ? null : Number(m.rating);
       return `
       <article class="card group rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 sm:p-5 flex flex-col">
-        <div class="flex items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <h3 class="font-bold text-base sm:text-lg leading-snug break-words">${esc(m.title)}</h3>
+        <div class="flex items-start gap-4">
+          ${posterHTML(m, "w-20 sm:w-24")}
+          <div class="min-w-0 flex-1 flex flex-col self-stretch">
+            <div class="flex items-start gap-3">
+              <h3 class="min-w-0 flex-1 font-bold text-base sm:text-lg leading-snug break-words">${esc(m.title)}</h3>
+              <div class="shrink-0 w-12 h-12 rounded-xl grid place-items-center ${ratingTone(r)}">
+                <span class="text-lg font-extrabold tabular-nums leading-none">${fmtRating(r)}</span>
+              </div>
+            </div>
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-zinc-400">
               ${m.genre ? `<span class="px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 font-medium">${esc(m.genre)}</span>` : ""}
               <span class="inline-flex items-center gap-1">
@@ -521,13 +687,10 @@
                 ${esc(fmtDate(m.watched_date))}
               </span>
             </div>
-          </div>
-          <div class="shrink-0 w-14 h-14 rounded-2xl grid place-items-center ${ratingTone(r)}">
-            <span class="text-xl font-extrabold tabular-nums leading-none">${fmtRating(r)}</span>
+            ${r != null ? `<div class="mt-auto pt-3 h-1.5 box-content"><div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barTone(r)}" style="width:${r * 10}%"></div></div></div>`
+                        : `<p class="mt-auto pt-3 text-xs text-zinc-500">Henüz puanlanmadı</p>`}
           </div>
         </div>
-
-        ${r != null ? `<div class="mt-4 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barTone(r)}" style="width:${r * 10}%"></div></div>` : ""}
 
         ${m.notes ? `<p data-notes class="mt-4 text-sm text-zinc-400 leading-relaxed whitespace-pre-line line-clamp-3 cursor-pointer" title="Tamamını görmek için dokun">${esc(m.notes)}</p>` : ""}
 
@@ -567,7 +730,8 @@
 
     // ---------- Modallar ----------
     function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
-    function closeModal(id) { $(id).classList.add("hidden"); if ($("formModal").classList.contains("hidden") && $("deleteModal").classList.contains("hidden")) document.body.style.overflow = ""; }
+    const MODALS = ["formModal", "deleteModal", "importModal"];
+    function closeModal(id) { $(id).classList.add("hidden"); if (MODALS.every((m) => $(m).classList.contains("hidden"))) document.body.style.overflow = ""; }
 
     function setRating(v) {
       v = Math.min(10, Math.max(1, Math.round(Number(v) * 2) / 2));
@@ -590,6 +754,8 @@
       $("fDate").value = movie ? (movie.watched_date ?? "") : todayStr();
       $("fDate").max = todayStr();
       $("fNotes").value = movie?.notes ?? "";
+      $("fPoster").value = movie?.poster_url ?? "";
+      updatePosterPreview();
       $("errTitle").classList.add("hidden");
       openModal("formModal");
       if (window.matchMedia("(hover: hover)").matches) setTimeout(() => $("fTitle").focus(), 50);
@@ -606,6 +772,7 @@
         rating: Number($("fRating").value),
         watched_date: $("fDate").value || null,
         notes: $("fNotes").value.trim() || null,
+        poster_url: $("fPoster").value.trim() || null,
       };
 
       const btn = $("saveBtn"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Kaydediliyor…";
@@ -618,6 +785,148 @@
       toast(editingId ? "Film güncellendi" : "Film eklendi");
       closeModal("formModal");
       render();
+      if (!data.poster_url) { posterTried.delete(data.id); fillPosters(); }
+    }
+
+    function updatePosterPreview() {
+      const url = $("fPoster").value.trim();
+      $("fPosterPrev").innerHTML = url
+        ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" class="w-full h-full object-cover" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'Yüklenemedi'}))" />`
+        : `<span class="px-1 text-center">Afiş yok</span>`;
+    }
+
+    async function autoFindPoster(force = false) {
+      const title = $("fTitle").value.trim();
+      if (!title || (!force && $("fPoster").value.trim())) return;
+      const btn = $("findPosterBtn");
+      btn.disabled = true; btn.textContent = "Aranıyor…";
+      const url = await findPoster(title, $("fGenre").value === "Dizi");
+      btn.disabled = false; btn.textContent = "Afiş bul";
+      if (url) { $("fPoster").value = url; updatePosterPreview(); }
+      else if (force) toast("Bu ad için afiş bulunamadı. Resim adresini elle yapıştırabilirsin.", "err");
+    }
+
+    // ---------- İzleme geçmişi içe aktarma (Netflix CSV vb.) ----------
+    let importItems = [];
+
+    function parseCSV(text) {
+      text = text.replace(/^﻿/, "");
+      const first = text.split(/\r?\n/, 1)[0] || "";
+      const delim = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
+      const rows = []; let row = [], f = "", q = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+        else if (c === '"') q = true;
+        else if (c === delim) { row.push(f); f = ""; }
+        else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+        else if (c !== "\r") f += c;
+      }
+      if (f || row.length) { row.push(f); rows.push(row); }
+      return rows.filter((r) => r.some((x) => x.trim()));
+    }
+
+    function parseDate(s) {
+      s = String(s || "").trim();
+      const ymd = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31) ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
+      let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return ymd(+m[1], +m[2], +m[3]);
+      m = s.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2,4})/);
+      if (!m) return null;
+      let a = +m[1], b = +m[3], y = +m[4];
+      if (y < 100) y += 2000;
+      let d, mo;
+      if (m[2] === "." || a > 12) { d = a; mo = b; } else { mo = a; d = b; }   // "/" → Netflix ABD biçimi (A/G/YY)
+      if (mo > 12) [d, mo] = [mo, d];
+      return ymd(y, mo, d);
+    }
+
+    const EP_RE = /^(sezon|season|series|limited series|sınırlı dizi|mini ?dizi|kitap|book|part|kısım|bölüm|episode|chapter|volume|cilt|\d+\.\s*(sezon|bölüm)|\d+$)/i;
+    function splitTitle(t) {
+      const parts = t.split(": ").map((p) => p.trim());
+      if (parts.length >= 3 || (parts.length === 2 && EP_RE.test(parts[1]))) return { name: parts[0], series: true };
+      return { name: t.trim(), series: false };
+    }
+
+    function buildImport(text) {
+      const rows = parseCSV(text);
+      if (!rows.length) return [];
+      const head = rows[0].map((h) => norm(h).trim());
+      let ti = head.findIndex((h) => /^(title|başlık|baslik|ad|name|film|isim)$/.test(h));
+      let di = head.findIndex((h) => /^(date|tarih|watched|izlenme)/.test(h));
+      const hasHeader = ti !== -1 || di !== -1;
+      if (ti === -1) ti = 0;
+      if (di === -1) di = rows[0].length > 1 ? 1 : -1;
+
+      const existing = new Set(movies.map((m) => loose(m.title)));
+      const map = new Map();
+      for (const r of rows.slice(hasHeader ? 1 : 0)) {
+        const raw = (r[ti] || "").trim();
+        if (!raw) continue;
+        const { name, series } = splitTitle(raw);
+        const key = loose(name);
+        if (!key) continue;
+        const date = di >= 0 ? parseDate(r[di]) : null;
+        const it = map.get(key) || { title: name, series, date: null, count: 0, exists: existing.has(key) };
+        it.count++;
+        it.series = it.series || series;
+        if (date && (!it.date || date > it.date)) it.date = date;
+        map.set(key, it);
+      }
+      return [...map.values()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    }
+
+    function renderImport() {
+      const fresh = importItems.filter((i) => !i.exists);
+      const sel = importItems.filter((i) => i.checked).length;
+      $("importSummary").textContent = `${importItems.length} başlık bulundu · ${importItems.length - fresh.length} tanesi zaten arşivde`;
+      $("importAll").checked = fresh.length > 0 && sel === fresh.length;
+      $("importGo").textContent = sel ? `${sel} kaydı ekle` : "Seçim yok";
+      $("importGo").disabled = !sel;
+      $("importList").innerHTML = importItems.map((it, i) => `
+        <label class="flex items-center gap-3 px-3 py-2.5 ${it.exists ? "opacity-45" : "cursor-pointer hover:bg-zinc-800/60"}">
+          <input type="checkbox" data-i="${i}" class="w-5 h-5 shrink-0 accent-amber-500" ${it.checked ? "checked" : ""} ${it.exists ? "disabled" : ""} />
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium text-zinc-100">${esc(it.title)}</span>
+            <span class="block text-xs text-zinc-500">${it.series ? `Dizi · ${it.count} bölüm` : "Film"} · ${esc(it.date ? fmtDate(it.date) : "tarih yok")}${it.exists ? " · arşivde var" : ""}</span>
+          </span>
+        </label>`).join("");
+    }
+
+    function openImport() {
+      $("importFile").value = "";
+      $("importIntro").classList.remove("hidden");
+      $("importPreview").classList.add("hidden");
+      openModal("importModal");
+    }
+
+    async function onImportFile(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      importItems = buildImport(text).map((i) => ({ ...i, checked: !i.exists }));
+      if (!importItems.length) { toast("Dosyada başlık bulunamadı.", "err"); return; }
+      $("importIntro").classList.add("hidden");
+      $("importPreview").classList.remove("hidden");
+      renderImport();
+    }
+
+    async function doImport() {
+      const chosen = importItems.filter((i) => i.checked);
+      if (!chosen.length) return;
+      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Ekleniyor…";
+      const payload = chosen.map((i) => ({
+        title: i.title.slice(0, 200),
+        genre: i.series ? "Dizi" : null,
+        rating: null,
+        watched_date: i.date,
+        notes: i.series ? `İzleme geçmişinden aktarıldı · ${i.count} bölüm` : "İzleme geçmişinden aktarıldı",
+      }));
+      const { data, error } = await api.insertMany(payload);
+      if (data?.length) { movies = [...data, ...movies]; render(); fillPosters(); }
+      if (error) { console.error(error); toast("Bazı kayıtlar eklenemedi: " + error.message, "err"); renderImport(); return; }
+      closeModal("importModal");
+      toast(`${data.length} kayıt eklendi · afişler arka planda yükleniyor`);
     }
 
     function askDelete(movie) {
@@ -651,10 +960,10 @@
     $("fTitle").addEventListener("input", () => $("errTitle").classList.add("hidden"));
 
     document.querySelectorAll("[data-close]").forEach((el) =>
-      el.addEventListener("click", () => closeModal(el.closest("#formModal") ? "formModal" : "deleteModal"))
+      el.addEventListener("click", () => closeModal(el.closest(".fixed.inset-0.z-50").id))
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { closeModal("formModal"); closeModal("deleteModal"); }
+      if (e.key === "Escape") MODALS.forEach(closeModal);
     });
 
     $("search").addEventListener("input", (e) => { filters.search = e.target.value; render(); });
@@ -678,7 +987,17 @@
     $("forgotBtn").addEventListener("click", forgotPassword);
     document.querySelectorAll(".auth-tab").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.mode)));
     $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); toast("Çıkış yapıldı"); });
-    $("resetDemo").addEventListener("click", () => { local.reset(); loadMovies(); toast("Örnek veriler yüklendi"); });
+    $("resetDemo").addEventListener("click", () => { local.reset(); posterTried.clear(); loadMovies(); toast("Örnek veriler yüklendi"); });
+
+    $("fPoster").addEventListener("input", updatePosterPreview);
+    $("findPosterBtn").addEventListener("click", () => autoFindPoster(true));
+    $("fTitle").addEventListener("blur", () => autoFindPoster(false));
+    $("importBtn").addEventListener("click", openImport);
+    $("importFile").addEventListener("change", onImportFile);
+    $("importBack").addEventListener("click", openImport);
+    $("importGo").addEventListener("click", doImport);
+    $("importAll").addEventListener("change", (e) => { importItems.forEach((i) => { if (!i.exists) i.checked = e.target.checked; }); renderImport(); });
+    $("importList").addEventListener("change", (e) => { const i = e.target.dataset?.i; if (i == null) return; importItems[i].checked = e.target.checked; renderImport(); });
 
     // ---------- Başlat ----------
     if (DEMO) {
