@@ -10,7 +10,11 @@ create table if not exists public.movies (
   rating numeric(3,1) check (rating between 1 and 10),
   watched_date date,
   notes text,
-  poster_url text
+  poster_url text,
+  platform text,
+  season smallint,
+  episode smallint,
+  episode_title text
 );
 
 -- Tablo önceden user_id olmadan oluşturulduysa:
@@ -18,6 +22,12 @@ alter table public.movies add column if not exists user_id uuid default auth.uid
 
 -- Afiş sütunu (sonradan eklendi)
 alter table public.movies add column if not exists poster_url text;
+
+-- Platform ve dizide kalınan bölüm (sonradan eklendi)
+alter table public.movies add column if not exists platform text;
+alter table public.movies add column if not exists season smallint;
+alter table public.movies add column if not exists episode smallint;
+alter table public.movies add column if not exists episode_title text;
 
 create index if not exists movies_user_id_idx on public.movies(user_id);
 

@@ -134,6 +134,7 @@
         </div>
         <p id="stats" class="md:ml-auto text-sm text-zinc-400"></p>
       </div>
+      <div id="platformChips" class="no-scrollbar flex gap-1.5 overflow-x-auto mt-3 -mx-1 px-1 pb-1"></div>
     </section>
 
     <!-- Sıralar / sonuçlar -->
@@ -199,9 +200,27 @@
             </div>
           </div>
 
-          <div>
-            <label for="fGenre" class="block text-sm font-medium text-zinc-300 mb-1.5">Tür</label>
-            <select id="fGenre" class="w-full h-12 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base"></select>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="fGenre" class="block text-sm font-medium text-zinc-300 mb-1.5">Tür</label>
+              <select id="fGenre" class="w-full h-12 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base"></select>
+            </div>
+            <div>
+              <label for="fPlatform" class="block text-sm font-medium text-zinc-300 mb-1.5">Platform</label>
+              <select id="fPlatform" class="w-full h-12 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base"></select>
+            </div>
+          </div>
+
+          <div id="seriesFields" class="hidden">
+            <p class="text-sm font-medium text-zinc-300 mb-1.5">Kaldığın bölüm</p>
+            <div class="grid grid-cols-2 gap-3">
+              <input id="fSeason" type="number" min="1" max="99" inputmode="numeric" placeholder="Sezon" aria-label="Sezon"
+                class="w-full h-12 px-4 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+              <input id="fEpisode" type="number" min="1" max="999" inputmode="numeric" placeholder="Bölüm" aria-label="Bölüm"
+                class="w-full h-12 px-4 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+              <input id="fEpTitle" type="text" maxlength="150" placeholder="Bölüm adı (isteğe bağlı)" aria-label="Bölüm adı"
+                class="col-span-2 w-full h-12 px-4 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+            </div>
           </div>
 
           <div>
@@ -218,7 +237,7 @@
           </div>
 
           <div>
-            <label for="fDate" class="block text-sm font-medium text-zinc-300 mb-1.5">İzlenme tarihi</label>
+            <label for="fDate" id="fDateLabel" class="block text-sm font-medium text-zinc-300 mb-1.5">İzlenme tarihi</label>
             <input id="fDate" type="date" class="w-full h-12 px-4 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
           </div>
 
@@ -264,6 +283,10 @@
         </div>
 
         <div id="importPreview" class="hidden flex-1 min-h-0 flex flex-col">
+          <label class="flex items-center gap-3 text-sm mb-3">
+            <span class="text-zinc-300 shrink-0">Platform</span>
+            <select id="importPlatform" class="flex-1 min-w-0 h-10 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-sm"></select>
+          </label>
           <div class="flex items-center justify-between gap-3 text-sm mb-2">
             <p id="importSummary" class="text-zinc-400"></p>
             <label class="flex items-center gap-2 text-zinc-200 shrink-0 cursor-pointer"><input id="importAll" type="checkbox" class="w-5 h-5 accent-[#e50914]" checked /> Tümü</label>
@@ -321,15 +344,26 @@
 
     // Demo modunda gösterilecek örnek filmler
     const DEMO_SEED = [
-      { id: 1, title: "Esaretin Bedeli", genre: "Dram", rating: 9.5, watched_date: "2026-11-22", notes: "Her izleyişte aynı etkiyi bırakıyor. Final sahnesi efsane." },
-      { id: 2, title: "Ruhların Kaçışı", genre: "Animasyon", rating: 9, watched_date: "2026-11-15", notes: "Ghibli'nin en büyülü filmi. Müzikleri ayrıca dinlenir." },
-      { id: 3, title: "Parazit", genre: "Gerilim", rating: 8.5, watched_date: "2026-11-02", notes: "Ton değişimleri muhteşem; ikinci yarı nefes kesiyor." },
-      { id: 4, title: "Kış Uykusu", genre: "Dram", rating: 8, watched_date: "2026-10-19", notes: "Uzun ama diyaloglar çok güçlü. Kapadokya manzaraları harika." },
-      { id: 5, title: "Başlangıç", genre: "Bilim Kurgu", rating: 9, watched_date: "2026-10-05", notes: "Topaç döndü mü durdu mu? Hâlâ tartışıyoruz." },
-      { id: 6, title: "Büyük Lebowski", genre: "Komedi", rating: 7.5, watched_date: "2026-09-21", notes: null },
-      { id: 7, title: "Hereditary", genre: "Korku", rating: 6.5, watched_date: "2026-09-08", notes: "Atmosfer çok iyi ama son 20 dakika fazla dağıldı." },
-      { id: 8, title: "Mad Max: Fury Road", genre: "Aksiyon", rating: 8.5, watched_date: null, notes: "Tarihi hatırlamıyorum, ama kesin izledim :)" },
+      { id: 9, title: "Stranger Things", genre: "Dizi", platform: "Netflix", season: 4, episode: 9, episode_title: "Sırtta Taşımak", rating: 8.5, watched_date: "2026-11-28", notes: "Final sezonu bekliyorum, 4. sezonun sonu çok iyiydi." },
+      { id: 10, title: "Gibi", genre: "Dizi", platform: "Exxen", season: 6, episode: 12, rating: 9, watched_date: "2026-11-26", notes: "Her bölümde gülmekten ağladım." },
+      { id: 11, title: "The Last of Us", genre: "Dizi", platform: "HBO Max", season: 2, episode: 3, rating: 9, watched_date: "2026-11-20", notes: null },
+      { id: 1, title: "Esaretin Bedeli", genre: "Dram", platform: "Netflix", rating: 9.5, watched_date: "2026-11-22", notes: "Her izleyişte aynı etkiyi bırakıyor. Final sahnesi efsane." },
+      { id: 2, title: "Ruhların Kaçışı", platform: "Netflix", genre: "Animasyon", rating: 9, watched_date: "2026-11-15", notes: "Ghibli'nin en büyülü filmi. Müzikleri ayrıca dinlenir." },
+      { id: 3, title: "Parazit", platform: "Prime Video", genre: "Gerilim", rating: 8.5, watched_date: "2026-11-02", notes: "Ton değişimleri muhteşem; ikinci yarı nefes kesiyor." },
+      { id: 4, title: "Kış Uykusu", platform: "MUBI", genre: "Dram", rating: 8, watched_date: "2026-10-19", notes: "Uzun ama diyaloglar çok güçlü. Kapadokya manzaraları harika." },
+      { id: 5, title: "Başlangıç", platform: "Netflix", genre: "Bilim Kurgu", rating: 9, watched_date: "2026-10-05", notes: "Topaç döndü mü durdu mu? Hâlâ tartışıyoruz." },
+      { id: 6, title: "Büyük Lebowski", platform: "Prime Video", genre: "Komedi", rating: 7.5, watched_date: "2026-09-21", notes: null },
+      { id: 7, title: "Hereditary", platform: "Prime Video", genre: "Korku", rating: 6.5, watched_date: "2026-09-08", notes: "Atmosfer çok iyi ama son 20 dakika fazla dağıldı." },
+      { id: 8, title: "Mad Max: Fury Road", platform: "HBO Max", genre: "Aksiyon", rating: 8.5, watched_date: null, notes: "Tarihi hatırlamıyorum, ama kesin izledim :)" },
     ];
+
+    // Dijital platformlar ve küçük etiket renkleri
+    const PLATFORMS = {
+      "Netflix": "#e50914", "Prime Video": "#1fa3e0", "Disney+": "#4f7cff", "HBO Max": "#a46bff", "Apple TV+": "#e4e4e7",
+      "YouTube": "#ff3d3d", "MUBI": "#f4f4f5", "Exxen": "#ffd21f", "TOD": "#c084fc", "Tabii": "#34d399", "Gain": "#ff7a1a",
+      "TV+": "#8b5cf6", "BluTV": "#3b82f6", "Sinema": "#f59e0b", "Televizyon": "#a1a1aa", "Diğer": "#a1a1aa",
+    };
+    const platColor = (p) => PLATFORMS[p] || "#a1a1aa";
 
     // ---------- Veri katmanı (Supabase veya demo/yerel) ----------
     const LS_KEY = "film-arsivi-demo-v1";
@@ -337,7 +371,22 @@
     const local = {
       read() {
         if (memStore) return memStore;
-        try { const v = JSON.parse(localStorage.getItem(LS_KEY)); if (Array.isArray(v)) return (memStore = v); } catch {}
+        try {
+          const v = JSON.parse(localStorage.getItem(LS_KEY));
+          if (Array.isArray(v)) {
+            // Eski demo verisine platform/dizi bilgilerini bir kez ekle
+            if (!localStorage.getItem(LS_KEY + "-m2")) {
+              DEMO_SEED.forEach((sd) => {
+                const ex = v.find((x) => x.id === sd.id);
+                if (ex && ex.platform === undefined) ex.platform = sd.platform;
+                else if (!ex && sd.id >= 9) v.unshift({ ...sd });
+              });
+              localStorage.setItem(LS_KEY + "-m2", "1");
+              localStorage.setItem(LS_KEY, JSON.stringify(v));
+            }
+            return (memStore = v);
+          }
+        } catch {}
         return (memStore = DEMO_SEED.map((m) => ({ ...m })));
       },
       write(v) { memStore = v; try { localStorage.setItem(LS_KEY, JSON.stringify(v)); } catch {} },
@@ -394,7 +443,7 @@
     let loading = true;
     let editingId = null;
     let deletingId = null;
-    const filters = { search: "", genre: "", sort: "date_desc" };
+    const filters = { search: "", genre: "", platform: "", sort: "date_desc" };
 
     // ---------- Yardımcılar ----------
     const $ = (id) => document.getElementById(id);
@@ -618,7 +667,8 @@
       const q = norm(filters.search.trim());
       let list = movies.filter((m) =>
         (!q || norm(m.title).includes(q)) &&
-        (!filters.genre || m.genre === filters.genre)
+        (!filters.genre || m.genre === filters.genre) &&
+        (!filters.platform || m.platform === filters.platform)
       );
       const byDate = (a, b, dir) => {
         if (!a.watched_date && !b.watched_date) return 0;
@@ -648,6 +698,36 @@
     const yearOf = (d) => (d ? d.slice(0, 4) : "");
     const ratingText = (r) => (r >= 8 ? "text-green-400" : r >= 6 ? "text-amber-300" : "text-red-400");
 
+    function relTime(d) {
+      if (!d) return "";
+      const [y, mo, da] = d.split("-").map(Number);
+      const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+      const days = Math.round((t0 - new Date(y, mo - 1, da)) / 864e5);
+      if (days <= 0) return "bugün";
+      if (days === 1) return "dün";
+      if (days < 7) return `${days} gün önce`;
+      if (days < 30) return `${Math.floor(days / 7)} hafta önce`;
+      if (days < 365) return `${Math.floor(days / 30)} ay önce`;
+      return `${Math.floor(days / 365)} yıl önce`;
+    }
+    const hasEp = (m) => m.season != null || m.episode != null;
+    const epShort = (m) => hasEp(m) ? [m.season != null ? `S${m.season}` : "", m.episode != null ? `B${m.episode}` : ""].filter(Boolean).join(":") : "";
+    const epLong = (m) => [m.season != null ? `${m.season}. Sezon` : "", m.episode != null ? `${m.episode}. Bölüm` : ""].filter(Boolean).join(", ");
+    const platLabel = (p) => `<span class="font-bold" style="color:${platColor(p)}">${esc(p)}</span>`;
+
+    function renderPlatformChips() {
+      const counts = {};
+      movies.forEach((m) => { if (m.platform) counts[m.platform] = (counts[m.platform] || 0) + 1; });
+      const list = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      if (filters.platform && !counts[filters.platform]) filters.platform = "";
+      $("platformChips").innerHTML = list.length ? `<span class="shrink-0 self-center text-xs text-zinc-500 mr-1">Platformların</span>` +
+        list.map(([p, n]) => {
+          const on = filters.platform === p;
+          return `<button data-platform="${esc(p)}" class="shrink-0 h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border transition ${on ? "bg-white text-black border-white" : "bg-black/50 text-zinc-200 border-zinc-700 hover:border-zinc-400"}">
+            <span class="w-2 h-2 rounded-full" style="background:${platColor(p)}"></span>${esc(p)}<span class="${on ? "text-black/60" : "text-zinc-500"}">${n}</span></button>`;
+        }).join("") : "";
+    }
+
     function renderStats() {
       const n = movies.length;
       const rated = movies.filter((m) => m.rating != null);
@@ -674,10 +754,18 @@
           <span class="text-center text-sm font-bold text-zinc-100 line-clamp-4">${esc(m.title)}</span>
         </div>
         ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()" />` : ""}
+        ${(() => {
+          const bits = [m.platform ? platLabel(m.platform) : "", epShort(m) ? `<span class="text-white font-semibold">${epShort(m)}</span>` : "", m.watched_date ? `<span>${relTime(m.watched_date)}</span>` : ""].filter(Boolean);
+          if (!bits.length) return `
         <div class="absolute inset-x-0 bottom-0 px-2 pb-2 pt-10 bg-gradient-to-t from-black via-black/70 to-transparent opacity-0 group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100 transition-opacity">
           <p class="text-xs font-bold leading-tight line-clamp-2">${esc(m.title)}</p>
-          <p class="text-[11px] text-zinc-300 mt-0.5">${esc([m.genre, yearOf(m.watched_date)].filter(Boolean).join(" · "))}</p>
-        </div>
+        </div>`;
+          return `
+        <div class="absolute inset-x-0 bottom-0 px-1.5 sm:px-2 pb-1.5 pt-8 bg-gradient-to-t from-black via-black/75 to-transparent">
+          <p class="max-h-0 overflow-hidden opacity-0 group-hover/tile:max-h-10 group-hover/tile:opacity-100 group-hover/tile:mb-0.5 transition-all text-xs font-bold leading-tight line-clamp-2">${esc(m.title)}</p>
+          <p class="text-[10px] sm:text-[11px] leading-tight text-zinc-300 flex flex-wrap items-center gap-x-1">${bits.join('<span class="text-zinc-500">·</span>')}</p>
+        </div>`;
+        })()}
         ${r != null ? `<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-extrabold tabular-nums ${ratingText(r)}">${r.toFixed(1)}</span>` : ""}
       </button>`;
     }
@@ -707,7 +795,9 @@
       const r = m.rating == null ? null : Number(m.rating);
       const meta = [
         r != null ? `<span class="font-bold ${ratingText(r)}">★ ${r.toFixed(1)}</span>` : `<span class="text-zinc-300">Puanlanmadı</span>`,
-        m.watched_date ? `<span class="text-zinc-200">${esc(fmtDate(m.watched_date))}</span>` : "",
+        m.platform ? platLabel(m.platform) : "",
+        hasEp(m) ? `<span class="text-white font-semibold">${esc(epLong(m))}</span>` : "",
+        m.watched_date ? `<span class="text-zinc-300">${esc(relTime(m.watched_date))}</span>` : "",
         m.genre ? `<span class="px-1.5 py-px border border-zinc-400/70 rounded-sm text-zinc-200 text-xs">${esc(m.genre)}</span>` : "",
       ].filter(Boolean).join("");
       return `
@@ -720,7 +810,7 @@
       </div>
       <div class="relative md:h-full ${PAD} flex flex-col md:flex-row items-center gap-6 md:gap-10 pb-24 sm:pb-28 pt-24">
         <div class="max-w-xl hero-fade text-center md:text-left">
-          <p class="font-display text-xl tracking-[.18em] text-brand">SON İZLEDİĞİN</p>
+          <p class="font-display text-xl tracking-[.18em] text-brand">${m.genre === "Dizi" ? "İZLEMEYE DEVAM ET" : "SON İZLEDİĞİN"}</p>
           <h1 class="mt-1 text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.03] break-words [text-wrap:balance] drop-shadow-lg">${esc(m.title)}</h1>
           <div class="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1 mt-4 text-sm">${meta}</div>
           ${m.notes ? `<p class="mt-4 text-base sm:text-lg text-zinc-100 leading-snug line-clamp-3 drop-shadow">${esc(m.notes)}</p>` : ""}
@@ -767,9 +857,10 @@
       renderStats();
       if (loading && db) { setHero(null); $("content").innerHTML = skeletonRows(); return; }
       renderGenreSelect();
+      renderPlatformChips();
       if (detailId != null && !$("detailModal").classList.contains("hidden")) refreshDetail();
 
-      const filtering = !!(filters.search.trim() || filters.genre || filters.sort !== "date_desc");
+      const filtering = !!(filters.search.trim() || filters.genre || filters.platform || filters.sort !== "date_desc");
       if (!movies.length) { setHero(null); $("content").innerHTML = emptyHTML(); return; }
 
       if (filtering) {
@@ -787,11 +878,15 @@
       setHero(pickHero());
       const byDateDesc = (a, b) => (b.watched_date || "").localeCompare(a.watched_date || "");
       const rows = [
+        ["İzlemeye devam et", movies.filter((m) => m.genre === "Dizi" && hasEp(m)).sort(byDateDesc)],
         ["Son izlediklerin", movies.filter((m) => m.watched_date).sort(byDateDesc).slice(0, 20)],
         ["En yüksek puanlıların", movies.filter((m) => m.rating != null && Number(m.rating) >= 8).sort((a, b) => b.rating - a.rating)],
         ["Puan bekleyenler", movies.filter((m) => m.rating == null).sort(byDateDesc)],
         ...[...GENRES, ...new Set(movies.map((m) => m.genre).filter((g) => g && !GENRES.includes(g)))]
           .map((g) => [g === "Dizi" ? "Diziler" : g, movies.filter((m) => m.genre === g).sort(byDateDesc)])
+          .filter(([, l]) => l.length >= 2),
+        ...Object.keys(PLATFORMS).concat([...new Set(movies.map((m) => m.platform).filter((p) => p && !PLATFORMS[p]))])
+          .map((p) => [`${p} ile izlediklerin`, movies.filter((m) => m.platform === p).sort(byDateDesc)])
           .filter(([, l]) => l.length >= 2),
         ["Tüm arşivin", [...movies].sort((a, b) => String(a.title).localeCompare(String(b.title), "tr-TR"))],
       ].filter(([, l]) => l.length);
@@ -821,7 +916,7 @@
             ${r != null ? `<span class="font-bold ${ratingText(r)}">★ ${r.toFixed(1)} / 10</span>` : `<span class="text-zinc-400">Puanlanmadı</span>`}
             ${m.genre ? `<span class="px-1.5 py-px border border-zinc-500 rounded-sm text-zinc-300 text-xs">${esc(m.genre)}</span>` : ""}
           </div>
-          <p class="text-sm text-zinc-400 mt-1">${esc(m.watched_date ? fmtDate(m.watched_date) + " tarihinde izlendi" : "İzlenme tarihi yok")}</p>
+          ${(m.platform || hasEp(m)) ? `<p class="text-xs mt-1.5 flex flex-wrap gap-x-1.5">${[m.platform ? platLabel(m.platform) : "", hasEp(m) ? `<span class="text-zinc-200 font-semibold">${epShort(m)}</span>` : ""].filter(Boolean).join('<span class="text-zinc-500">·</span>')}</p>` : ""}
         </div>
       </div>
       <div id="posterPanel" class="hidden mx-5 sm:mx-8 mt-5 p-4 rounded-md bg-ink-700 space-y-3">
@@ -840,6 +935,14 @@
         <p class="text-xs text-zinc-500">Bilgisayarda bir resmi bu pencereye sürükleyip bırakman da yeterli.</p>
       </div>
       <div class="px-5 sm:px-8 pt-5 pb-7">
+        <dl class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm mb-5 pb-5 border-b border-zinc-700/70">
+          <dt class="text-zinc-500">Platform</dt>
+          <dd>${m.platform ? `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${platColor(m.platform)}"></span>${esc(m.platform)}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
+          ${m.genre === "Dizi" || hasEp(m) ? `<dt class="text-zinc-500">Kaldığın yer</dt>
+          <dd>${hasEp(m) ? `<span class="font-semibold">${esc(epLong(m))}</span>${m.episode_title ? ` <span class="text-zinc-400">· ${esc(m.episode_title)}</span>` : ""}` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>` : ""}
+          <dt class="text-zinc-500">${m.genre === "Dizi" ? "Son bölümü izleme" : "İzleme tarihi"}</dt>
+          <dd>${m.watched_date ? `${esc(fmtDate(m.watched_date))} <span class="text-zinc-400">· ${esc(relTime(m.watched_date))}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
+        </dl>
         ${m.notes ? `<p class="text-[15px] leading-relaxed text-zinc-200 whitespace-pre-line">${esc(m.notes)}</p>` : `<p class="text-sm text-zinc-500 italic">Henüz not eklenmemiş.</p>`}
         <div class="flex gap-3 mt-6">
           <button data-edit="${esc(m.id)}" class="flex-1 sm:flex-none h-12 px-7 rounded-md bg-white hover:bg-white/80 text-black font-bold inline-flex items-center justify-center gap-2">
@@ -949,6 +1052,14 @@
         [...GENRES, ...(movie?.genre && !GENRES.includes(movie.genre) ? [movie.genre] : [])]
           .map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
       $("fGenre").value = movie?.genre ?? "";
+      $("fPlatform").innerHTML = `<option value="">Platform seçin…</option>` +
+        [...Object.keys(PLATFORMS), ...(movie?.platform && !PLATFORMS[movie.platform] ? [movie.platform] : [])]
+          .map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      $("fPlatform").value = movie?.platform ?? "";
+      $("fSeason").value = movie?.season ?? "";
+      $("fEpisode").value = movie?.episode ?? "";
+      $("fEpTitle").value = movie?.episode_title ?? "";
+      syncSeriesFields();
       setRating(movie?.rating ?? 7);
       $("fDate").value = movie ? (movie.watched_date ?? "") : todayStr();
       $("fDate").max = todayStr();
@@ -971,6 +1082,10 @@
         rating: Number($("fRating").value),
         watched_date: $("fDate").value || null,
         notes: $("fNotes").value.trim() || null,
+        platform: $("fPlatform").value || null,
+        season: $("fGenre").value === "Dizi" && $("fSeason").value ? Math.max(1, parseInt($("fSeason").value, 10)) : null,
+        episode: $("fGenre").value === "Dizi" && $("fEpisode").value ? Math.max(1, parseInt($("fEpisode").value, 10)) : null,
+        episode_title: $("fGenre").value === "Dizi" ? ($("fEpTitle").value.trim() || null) : null,
         poster_url: $("fPoster").value.trim() || (editingId && findMovie(editingId)?.poster_url === "" ? "" : null),
       };
 
@@ -985,6 +1100,12 @@
       closeModal("formModal");
       render();
       if (!data.poster_url) { posterTried.delete(data.id); fillPosters(); }
+    }
+
+    function syncSeriesFields() {
+      const series = $("fGenre").value === "Dizi";
+      $("seriesFields").classList.toggle("hidden", !series);
+      $("fDateLabel").textContent = series ? "Son bölümü izleme tarihi" : "İzlenme tarihi";
     }
 
     function updatePosterPreview() {
@@ -1041,9 +1162,27 @@
     }
 
     const EP_RE = /^(sezon|season|series|limited series|sınırlı dizi|mini ?dizi|kitap|book|part|kısım|bölüm|episode|chapter|volume|cilt|\d+\.\s*(sezon|bölüm)|\d+$)/i;
+    function parseEp(parts) {
+      let season = null, episode = null;
+      const title = [];
+      for (const p of parts) {
+        let m = null;
+        if (season == null && ((m = p.match(/(?:sezon|season|kitap|book|part|kısım|cilt|volume)\s*(\d+)/i)) || (m = p.match(/(\d+)\.\s*(?:sezon|kitap|kısım)/i)))) { season = +m[1]; continue; }
+        if (episode == null && ((m = p.match(/(?:bölüm|episode|chapter)\s*(\d+)/i)) || (m = p.match(/(\d+)\.\s*bölüm/i)))) {
+          episode = +m[1];
+          const rest = p.replace(m[0], "").replace(/^[\s:.\-–]+/, "").trim();
+          if (rest) title.push(rest);
+          continue;
+        }
+        if (/^(limited series|sınırlı dizi|mini ?dizi)$/i.test(p)) continue;
+        title.push(p);
+      }
+      return { season, episode, episode_title: title.join(": ") || null };
+    }
+
     function splitTitle(t) {
       const parts = t.split(": ").map((p) => p.trim());
-      if (parts.length >= 3 || (parts.length === 2 && EP_RE.test(parts[1]))) return { name: parts[0], series: true };
+      if (parts.length >= 3 || (parts.length === 2 && EP_RE.test(parts[1]))) return { name: parts[0], series: true, ep: parseEp(parts.slice(1)) };
       return { name: t.trim(), series: false };
     }
 
@@ -1057,39 +1196,53 @@
       if (ti === -1) ti = 0;
       if (di === -1) di = rows[0].length > 1 ? 1 : -1;
 
-      const existing = new Set(movies.map((m) => loose(m.title)));
+      const existing = new Map(movies.map((m) => [loose(m.title), m]));
       const map = new Map();
       for (const r of rows.slice(hasHeader ? 1 : 0)) {
         const raw = (r[ti] || "").trim();
         if (!raw) continue;
-        const { name, series } = splitTitle(raw);
+        const { name, series, ep } = splitTitle(raw);
         const key = loose(name);
         if (!key) continue;
         const date = di >= 0 ? parseDate(r[di]) : null;
-        const it = map.get(key) || { title: name, series, date: null, count: 0, exists: existing.has(key) };
+        const it = map.get(key) || { title: name, series, date: null, count: 0, ep: null, target: existing.get(key) || null };
         it.count++;
         it.series = it.series || series;
-        if (date && (!it.date || date > it.date)) it.date = date;
+        // Netflix dosyası en yeniden eskiye sıralı: aynı tarihte ilk görülen bölüm en sonuncusudur
+        if (date && (!it.date || date > it.date)) { it.date = date; if (ep) it.ep = ep; }
+        else if (!it.ep && ep && !it.date) it.ep = ep;
         map.set(key, it);
+      }
+      for (const it of map.values()) {
+        const t = it.target;
+        it.exists = !!t;
+        // Arşivde olan dizi daha yeni bir bölümle görünüyorsa ilerlemesini güncelle
+        it.update = !!(t && it.series && it.date && (!t.watched_date || it.date > t.watched_date));
       }
       return [...map.values()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     }
 
+    const canPick = (it) => !it.exists || it.update;
     function renderImport() {
-      const fresh = importItems.filter((i) => !i.exists);
+      const pickable = importItems.filter(canPick);
       const sel = importItems.filter((i) => i.checked).length;
-      $("importSummary").textContent = `${importItems.length} başlık bulundu · ${importItems.length - fresh.length} tanesi zaten arşivde`;
-      $("importAll").checked = fresh.length > 0 && sel === fresh.length;
-      $("importGo").textContent = sel ? `${sel} kaydı ekle` : "Seçim yok";
+      const nUpd = importItems.filter((i) => i.update).length;
+      $("importSummary").textContent = `${importItems.length} başlık · ${importItems.filter((i) => !i.exists).length} yeni` + (nUpd ? ` · ${nUpd} dizide yeni bölüm` : "");
+      $("importAll").checked = pickable.length > 0 && sel === pickable.length;
+      $("importGo").textContent = sel ? `${sel} kaydı aktar` : "Seçim yok";
       $("importGo").disabled = !sel;
-      $("importList").innerHTML = importItems.map((it, i) => `
-        <label class="flex items-center gap-3 px-3 py-2.5 ${it.exists ? "opacity-45" : "cursor-pointer hover:bg-zinc-800/60"}">
-          <input type="checkbox" data-i="${i}" class="w-5 h-5 shrink-0 accent-amber-500" ${it.checked ? "checked" : ""} ${it.exists ? "disabled" : ""} />
+      $("importList").innerHTML = importItems.map((it, i) => {
+        const ep = it.ep && (it.ep.season != null || it.ep.episode != null) ? epShort(it.ep) : "";
+        const status = it.update ? `<span class="text-green-400">ilerleme güncellenecek</span>` : it.exists ? "arşivde var" : "";
+        return `
+        <label class="flex items-center gap-3 px-3 py-2.5 ${canPick(it) ? "cursor-pointer hover:bg-white/5" : "opacity-45"}">
+          <input type="checkbox" data-i="${i}" class="w-5 h-5 shrink-0 accent-[#e50914]" ${it.checked ? "checked" : ""} ${canPick(it) ? "" : "disabled"} />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-medium text-zinc-100">${esc(it.title)}</span>
-            <span class="block text-xs text-zinc-500">${it.series ? `Dizi · ${it.count} bölüm` : "Film"} · ${esc(it.date ? fmtDate(it.date) : "tarih yok")}${it.exists ? " · arşivde var" : ""}</span>
+            <span class="block text-xs text-zinc-500">${[it.series ? `Dizi · ${it.count} bölüm` : "Film", ep ? `son: ${ep}` : "", esc(it.date ? fmtDate(it.date) : "tarih yok"), status].filter(Boolean).join(" · ")}</span>
           </span>
-        </label>`).join("");
+        </label>`;
+      }).join("");
     }
 
     function openImport() {
@@ -1103,29 +1256,53 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const text = await file.text();
-      importItems = buildImport(text).map((i) => ({ ...i, checked: !i.exists }));
+      importItems = buildImport(text).map((i) => ({ ...i, checked: canPick(i) }));
       if (!importItems.length) { toast("Dosyada başlık bulunamadı.", "err"); return; }
+      $("importPlatform").innerHTML = Object.keys(PLATFORMS).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("") + `<option value="">Platform yok</option>`;
+      $("importPlatform").value = "Netflix";
       $("importIntro").classList.add("hidden");
       $("importPreview").classList.remove("hidden");
       renderImport();
     }
 
     async function doImport() {
-      const chosen = importItems.filter((i) => i.checked);
+      const chosen = importItems.filter((i) => i.checked && canPick(i));
       if (!chosen.length) return;
-      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Ekleniyor…";
-      const payload = chosen.map((i) => ({
+      const platform = $("importPlatform").value || null;
+      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Aktarılıyor…";
+      const epFields = (i) => i.series && i.ep ? { season: i.ep.season, episode: i.ep.episode, episode_title: i.ep.episode_title } : {};
+
+      // 1) Yeni kayıtlar
+      const fresh = chosen.filter((i) => !i.exists);
+      const payload = fresh.map((i) => ({
         title: i.title.slice(0, 200),
         genre: i.series ? "Dizi" : null,
+        platform,
         rating: null,
         watched_date: i.date,
         notes: i.series ? `İzleme geçmişinden aktarıldı · ${i.count} bölüm` : "İzleme geçmişinden aktarıldı",
+        ...epFields(i),
       }));
-      const { data, error } = await api.insertMany(payload);
-      if (data?.length) { movies = [...data, ...movies]; render(); fillPosters(); }
-      if (error) { console.error(error); toast("Bazı kayıtlar eklenemedi: " + error.message, "err"); renderImport(); return; }
+      let added = 0, updated = 0, errMsg = "";
+      if (payload.length) {
+        const { data, error } = await api.insertMany(payload);
+        if (data?.length) { movies = [...data, ...movies]; added = data.length; }
+        if (error) { console.error(error); errMsg = error.message; }
+      }
+      // 2) Arşivdeki dizilerin kaldığı bölümü ve son izleme tarihini güncelle
+      for (const i of chosen.filter((x) => x.update)) {
+        const patch = { watched_date: i.date, ...epFields(i) };
+        if (!i.target.platform && platform) patch.platform = platform;
+        const { data, error } = await api.update(i.target.id, patch);
+        if (error) { console.error(error); errMsg = error.message; continue; }
+        movies = movies.map((m) => (m.id === i.target.id ? data : m));
+        updated++;
+      }
+      render();
+      if (added) fillPosters();
+      if (errMsg) { toast("Bazı kayıtlar aktarılamadı: " + errMsg, "err"); renderImport(); return; }
       closeModal("importModal");
-      toast(`${data.length} kayıt eklendi · afişler arka planda yükleniyor`);
+      toast([added ? `${added} kayıt eklendi` : "", updated ? `${updated} dizinin ilerlemesi güncellendi` : ""].filter(Boolean).join(" · "));
     }
 
     function askDelete(movie) {
@@ -1213,6 +1390,12 @@
     $("search").addEventListener("input", (e) => { filters.search = e.target.value; render(); });
     $("sort").addEventListener("change", (e) => { filters.sort = e.target.value; render(); });
     $("genreFilter").addEventListener("change", (e) => { filters.genre = e.target.value; render(); });
+    $("platformChips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-platform]"); if (!b) return;
+      filters.platform = filters.platform === b.dataset.platform ? "" : b.dataset.platform;
+      render();
+    });
+    $("fGenre").addEventListener("change", syncSeriesFields);
 
     $("authForm").addEventListener("submit", submitAuth);
     $("forgotBtn").addEventListener("click", forgotPassword);
@@ -1226,7 +1409,7 @@
     $("importFile").addEventListener("change", onImportFile);
     $("importBack").addEventListener("click", openImport);
     $("importGo").addEventListener("click", doImport);
-    $("importAll").addEventListener("change", (e) => { importItems.forEach((i) => { if (!i.exists) i.checked = e.target.checked; }); renderImport(); });
+    $("importAll").addEventListener("change", (e) => { importItems.forEach((i) => { if (canPick(i)) i.checked = e.target.checked; }); renderImport(); });
     $("importList").addEventListener("change", (e) => { const i = e.target.dataset?.i; if (i == null) return; importItems[i].checked = e.target.checked; renderImport(); });
 
     // ---------- Başlat ----------
