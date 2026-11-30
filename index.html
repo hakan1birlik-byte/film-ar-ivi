@@ -327,8 +327,9 @@
     const SUPABASE_URL      = "";   // örn. "https://abcdxyz.supabase.co"
     const SUPABASE_ANON_KEY = "";   // "anon public" anahtarı
     const TABLE             = "movies";
-    // İsteğe bağlı: themoviedb.org ücretsiz API anahtarı (daha isabetli afişler).
-    // Boş bırakılırsa afişler Vikipedi'den bulunur.
+    // İsteğe bağlı: themoviedb.org ücretsiz API anahtarı (daha isabetli afişler,
+    // Türk yapımları dahil oyuncuların rol adları ve fotoğrafları).
+    // Boş bırakılırsa afişler Vikipedi'den, oyuncular Wikidata'dan gelir.
     const TMDB_API_KEY      = "";
     // Elle yüklenen görsellerin saklanacağı Supabase Storage klasörü (bucket)
     const STORAGE_BUCKET    = "posters";
@@ -541,6 +542,106 @@
         try { localStorage.setItem(PCACHE_KEY, JSON.stringify(posterCache)); } catch {}
       }
       return url;
+    }
+
+    // ---------- Oyuncular (TMDB anahtarı varsa TMDB, yoksa Wikidata) ----------
+    const CAST_KEY = "film-arsivi-cast-v1";
+    let castCache = {};
+    try { castCache = JSON.parse(localStorage.getItem(CAST_KEY)) || {}; } catch {}
+
+    // Başlığa karşılık gelen Vikipedi sayfasının Wikidata kimliğini bulur
+    async function wikiQid(lang, title, isSeries) {
+      const t = title.trim();
+      const cands = lang === "tr" ? (isSeries ? [`${t} (dizi)`, `${t} (TV dizisi)`] : [`${t} (film)`])
+                                  : (isSeries ? [`${t} (TV series)`, `${t} (miniseries)`] : [`${t} (film)`]);
+      const base = `https://${lang}.wikipedia.org/w/api.php?format=json&origin=*&redirects=1&prop=pageprops&ppprop=wikibase_item|disambiguation`;
+      const q = (await (await fetch(`${base}&action=query&titles=${encodeURIComponent([...cands, t].join("|"))}`)).json()).query || {};
+      const hop = (name, list) => (list || []).find((x) => x.from === name)?.to || name;
+      const pages = Object.values(q.pages || {});
+      const resolve = (name) => pages.find((p) => p.title === hop(hop(name, q.normalized), q.redirects));
+      const qid = (p) => p && p.missing === undefined && !("disambiguation" in (p.pageprops || {})) ? p.pageprops?.wikibase_item : null;
+      for (const c of cands) if (qid(resolve(c))) return qid(resolve(c));
+      // Belirli sayfa yoksa arama ile dene (ör. "Parazit (film, 2019)")
+      const sj = await (await fetch(`${base}&action=query&generator=search&gsrlimit=6&gsrsearch=${encodeURIComponent(t + " " + (isSeries ? (lang === "tr" ? "dizi" : "TV series") : "film"))}`)).json();
+      const want = loose(t);
+      const hit = Object.values(sj.query?.pages || {}).sort((a, b) => a.index - b.index)
+        .find((p) => loose(p.title) === want && /\(.*(film|dizi|series|\d{4}).*\)/i.test(p.title));
+      if (hit && qid(hit)) return qid(hit);
+      return qid(resolve(t));
+    }
+
+    async function wikidataCast(title, isSeries) {
+      let id = null;
+      for (const lang of ["tr", "en"]) { try { id = await wikiQid(lang, title, isSeries); } catch {} if (id) break; }
+      if (!id) return [];
+      const ent = (await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${id}&props=claims&format=json&origin=*`)).json()).entities?.[id];
+      const rows = (ent?.claims?.P161 || []).slice(0, 24).map((st) => ({
+        actorId: st.mainsnak?.datavalue?.value?.id,
+        charId: st.qualifiers?.P453?.[0]?.datavalue?.value?.id,
+        charText: st.qualifiers?.P4633?.[0]?.datavalue?.value || null,
+      })).filter((r) => r.actorId);
+      if (!rows.length) return [];
+      const ids = [...new Set(rows.flatMap((r) => [r.actorId, r.charId]).filter(Boolean))];
+      const labels = {};
+      for (let i = 0; i < ids.length; i += 50) {
+        const j = await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.slice(i, i + 50).join("|")}&props=labels&languages=tr|en|mul&format=json&origin=*`)).json();
+        Object.entries(j.entities || {}).forEach(([k, e]) => { const L = e.labels || {}; labels[k] = (L.tr || L.en || L.mul || Object.values(L)[0])?.value; });
+      }
+      return rows.map((r) => ({ character: r.charText || labels[r.charId] || null, actor: labels[r.actorId], photo: null }))
+        .filter((r) => r.actor);
+    }
+
+    async function tmdbCast(title, isSeries) {
+      const k = encodeURIComponent(TMDB_API_KEY);
+      const sj = await (await fetch(`https://api.themoviedb.org/3/search/${isSeries ? "tv" : "movie"}?api_key=${k}&language=tr-TR&query=${encodeURIComponent(title)}`)).json();
+      const hit = (sj.results || [])[0];
+      if (!hit) return [];
+      const cj = await (await fetch(`https://api.themoviedb.org/3/${isSeries ? "tv" : "movie"}/${hit.id}/${isSeries ? "aggregate_credits" : "credits"}?api_key=${k}&language=tr-TR`)).json();
+      return (cj.cast || []).slice(0, 24).map((c) => ({
+        character: (isSeries ? c.roles?.[0]?.character : c.character) || null,
+        actor: c.name,
+        photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+      }));
+    }
+
+    async function getCast(m) {
+      const isSeries = m.genre === "Dizi";
+      const key = loose(m.title) + (isSeries ? "|dizi" : "") + (TMDB_API_KEY ? "|tmdb" : "");
+      const hit = castCache[key];
+      if (hit && (hit.list.length || Date.now() - hit.at < 7 * 864e5)) return hit;   // boş sonuçları haftada bir yeniden dene
+      let list = [], src = "";
+      if (TMDB_API_KEY) { try { list = await tmdbCast(m.title, isSeries); src = "TMDB"; } catch {} }
+      if (!list.length) { list = await wikidataCast(m.title, isSeries); src = "Wikidata"; }
+      const res = { list, src, at: Date.now() };
+      castCache[key] = res;
+      try { localStorage.setItem(CAST_KEY, JSON.stringify(castCache)); } catch {}
+      return res;
+    }
+
+    const initials = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toLocaleUpperCase("tr-TR")).join("");
+
+    async function loadCast(m) {
+      const box = $("castBox");
+      if (!box) return;
+      let res;
+      try { res = await getCast(m); } catch (e) { console.error(e); res = null; }
+      if (detailId !== m.id || !$("castBox")) return;   // pencere bu arada değişti
+      if (!res || !res.list.length) {
+        $("castBox").innerHTML = `<p class="text-sm text-zinc-500">${res ? "Bu yapım için oyuncu bilgisi bulunamadı." : "Oyuncu bilgisi şu an yüklenemedi."}</p>`;
+        $("castSrc").textContent = "";
+        return;
+      }
+      $("castBox").innerHTML = res.list.map((c) => `
+        <div class="w-[92px] sm:w-24 shrink-0 text-center snap-start">
+          <div class="relative w-16 h-16 sm:w-[72px] sm:h-[72px] mx-auto rounded-full overflow-hidden bg-ink-600 grid place-items-center text-sm font-bold text-zinc-300 ring-1 ring-white/10">
+            <span>${esc(initials(c.actor))}</span>
+            ${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()" />` : ""}
+          </div>
+          <p class="mt-2 text-xs font-semibold leading-tight text-white line-clamp-2">${c.character ? esc(c.character) : `<span class="text-zinc-500 font-normal">Rol adı yok</span>`}</p>
+          <p class="text-[11px] leading-tight text-zinc-400 mt-0.5 line-clamp-2">(${esc(c.actor)})</p>
+        </div>`).join("");
+      const noRoles = res.list.every((c) => !c.character);
+      $("castSrc").textContent = `Kaynak: ${res.src}` + (noRoles && res.src === "Wikidata" ? " · Bu yapımda rol adları kayıtlı değil; TMDB anahtarı eklersen rol adları da gelir." : "");
     }
 
     // Afişi olmayan kayıtlar için arka planda sırayla afiş bulup kaydeder
@@ -969,6 +1070,13 @@
           <dt class="text-zinc-500">${m.genre === "Dizi" ? "Son bölümü izleme" : "İzleme tarihi"}</dt>
           <dd>${m.watched_date ? `${esc(fmtDate(m.watched_date))} <span class="text-zinc-400">· ${esc(relTime(m.watched_date))}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
         </dl>
+        <div class="mb-5 pb-5 border-b border-zinc-700/70">
+          <p class="text-sm font-semibold mb-3">Oyuncular</p>
+          <div id="castBox" class="no-scrollbar flex gap-2 sm:gap-3 overflow-x-auto snap-x -mx-5 sm:-mx-8 px-5 sm:px-8 pb-1">
+            ${Array.from({ length: 6 }, () => `<div class="w-[92px] sm:w-24 shrink-0 animate-pulse"><div class="w-16 h-16 sm:w-[72px] sm:h-[72px] mx-auto rounded-full bg-ink-600"></div><div class="h-3 bg-ink-600 rounded mt-3 mx-2"></div><div class="h-2.5 bg-ink-700 rounded mt-1.5 mx-4"></div></div>`).join("")}
+          </div>
+          <p id="castSrc" class="text-[11px] text-zinc-600 mt-2"></p>
+        </div>
         ${m.notes ? `<p class="text-[15px] leading-relaxed text-zinc-200 whitespace-pre-line">${esc(m.notes)}</p>` : `<p class="text-sm text-zinc-500 italic">Henüz not eklenmemiş.</p>`}
         <div class="flex gap-3 mt-6">
           <button data-edit="${esc(m.id)}" class="flex-1 sm:flex-none h-12 px-7 rounded-md bg-white hover:bg-white/80 text-black font-bold inline-flex items-center justify-center gap-2">
@@ -986,6 +1094,7 @@
       const m = findMovie(detailId);
       if (!m) { closeModal("detailModal"); return; }
       $("detailBody").innerHTML = detailHTML(m);
+      loadCast(m);
     }
     // ---------- Elle görsel ekleme ----------
     async function resizeImage(file, maxW = 600) {
@@ -1054,6 +1163,7 @@
       detailId = m.id;
       $("detailBody").innerHTML = detailHTML(m);
       openModal("detailModal");
+      loadCast(m);
     }
 
     // ---------- Modallar ----------
