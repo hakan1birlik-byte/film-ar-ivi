@@ -321,7 +321,7 @@
             <p class="text-xs text-zinc-300 mt-1">Tüm izleme geçmişini, dizilerde kaldığın bölümü ve <b>yarım kalan filmlerin yüzde kaçını izlediğini</b> getirir. Bilgisayarda Chrome ile:</p>
             <ol class="list-decimal pl-5 mt-2 space-y-1 text-xs text-zinc-300">
               <li>Aşağıdaki kırmızı düğmeyi tutup <b>yer imleri çubuğuna sürükle</b> (çubuk görünmüyorsa ⌘ + Shift + B).</li>
-              <li>netflix.com'u aç, profilini seç, ana sayfadayken yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla.</li>
+              <li><b>netflix.com/browse/my-list</b> (Netflix'im) sayfasını aç, yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla. Bu sayfada <b>Listem</b> de İzleyeceklerim'e gelir.</li>
               <li>Film Arşivim açılır; listeyi kontrol edip <b>aktar</b>'a bas.</li>
             </ol>
             <a id="nfBookmarklet" href="#" draggable="true" class="mt-3 inline-flex items-center gap-2 h-10 px-4 rounded bg-brand hover:bg-brand-hover text-white font-bold text-sm cursor-grab">🎬 Film Arşivim'e gönder</a>
@@ -758,11 +758,15 @@
     let renderTimer = null;
     const softRender = () => { clearTimeout(renderTimer); renderTimer = setTimeout(render, 600); };
     async function tmdbMeta(m) {
-      const k = encodeURIComponent(TMDB_API_KEY), type = isSeries(m) ? "tv" : "movie";
-      const sj = await (await fetch(`https://api.themoviedb.org/3/search/${type}?api_key=${k}&language=tr-TR&query=${encodeURIComponent(m.title)}`)).json();
+      const k = encodeURIComponent(TMDB_API_KEY);
+      const unknown = !m.genre;   // film mi dizi mi bilinmiyor (ör. Netflix Listem)
+      let type = isSeries(m) ? "tv" : "movie";
+      const sj = await (await fetch(`https://api.themoviedb.org/3/search/${unknown ? "multi" : type}?api_key=${k}&language=tr-TR&query=${encodeURIComponent(m.title)}`)).json();
       const want = loose(m.title);
-      const hit = (sj.results || []).find((x) => loose(x.title || x.name) === want || loose(x.original_title || x.original_name) === want) || (sj.results || [])[0];
+      const pool_ = (sj.results || []).filter((x) => !unknown || x.media_type === "movie" || x.media_type === "tv");
+      const hit = pool_.find((x) => loose(x.title || x.name) === want || loose(x.original_title || x.original_name) === want) || pool_[0];
       if (!hit) return { tmdb_id: 0 };
+      if (unknown) type = hit.media_type;
       const d = await (await fetch(`https://api.themoviedb.org/3/${type}/${hit.id}?api_key=${k}&language=tr-TR`)).json();
       let overview = d.overview;
       if (!overview) { try { overview = (await (await fetch(`https://api.themoviedb.org/3/${type}/${hit.id}?api_key=${k}&language=en-US`)).json()).overview; } catch {} }
@@ -776,10 +780,12 @@
         tmdb_rating: d.vote_average ? Math.round(d.vote_average * 10) / 10 : null,
         tmdb_genres: (d.genres || []).map((g) => g.name).join(", ") || null,
       };
+      if (!m.genre && type === "tv") patch.genre = "Dizi";
       if (!m.genre && type === "movie") {
         const g = (d.genres || []).map((x) => TMDB_GENRE[x.id]).find(Boolean);
         if (g) patch.genre = g;
       }
+      if (!m.poster_url && hit.poster_path) patch.poster_url = `https://image.tmdb.org/t/p/w500${hit.poster_path}`;
       return patch;
     }
     async function fillMeta() {
@@ -2151,7 +2157,7 @@
           <input type="checkbox" data-i="${i}" class="w-5 h-5 shrink-0 accent-[#e50914]" ${it.checked ? "checked" : ""} ${canPick(it) ? "" : "disabled"} />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-medium text-zinc-100">${esc(it.title)}</span>
-            <span class="block text-xs text-zinc-500">${[it.series ? `Dizi · ${it.count} bölüm` : "Film", ep ? `son: ${ep}` : "", esc(it.date ? fmtDate(it.date) : "tarih yok"), it.progress != null ? `<span class="text-amber-300">%${it.progress} izlendi · bitmedi</span>` : "", status].filter(Boolean).join(" · ")}</span>
+            <span class="block text-xs text-zinc-500">${it.wl ? `<span class="text-sky-300">Netflix Listem · İzleyeceklerine eklenecek</span>` : [it.series ? `Dizi · ${it.count} bölüm` : "Film", ep ? `son: ${ep}` : "", esc(it.date ? fmtDate(it.date) : "tarih yok"), it.progress != null ? `<span class="text-amber-300">%${it.progress} izlendi · bitmedi</span>` : "", status].filter(Boolean).join(" · ")}</span>
           </span>
         </label>`;
       }).join("");
@@ -2208,7 +2214,8 @@
       openModal("importModal");
       showImportPreview(items, "Netflix");
       const half = items.filter((i) => i.progress != null).length;
-      toast(`Netflix'ten ${(d.history || []).length} izleme kaydı geldi${half ? ` · ${half} yarım kalmış` : ""}`);
+      const wln = items.filter((i) => i.wl).length;
+      toast(`Netflix'ten ${(d.history || []).length} izleme kaydı geldi${half ? ` · ${half} yarım kalmış` : ""}${wln ? ` · Listem'den ${wln} yeni` : ""}`);
     }
 
     function buildFromNetflix(d) {
@@ -2237,7 +2244,16 @@
         const c = (d.continueWatching || []).find((x) => loose(x.title) === k);
         groups.set(k, { title: c.title, series: false, date: null, first: null, count: 0, ep: null });
       }
-      return [...groups.entries()].map(([k, g]) => {
+      // Netflix "Listem": izlenmemiş ve arşivde olmayanlar İzleyeceklerim'e
+      const wlItems = [];
+      const seenWl = new Set();
+      for (const title of d.myList || []) {
+        const k = loose(title);
+        if (!k || seenWl.has(k) || groups.has(k) || existing.has(k)) continue;
+        seenWl.add(k);
+        wlItems.push({ title, wl: true, series: false, date: null, first: null, count: 0, ep: null, progress: null, nf: true, target: null, exists: false, update: false });
+      }
+      return [...[...groups.entries()].map(([k, g]) => {
         const t = existing.get(k) || null;
         const progress = cw.has(k) ? cw.get(k) : null;
         const it = { ...g, progress, inCW: progress != null, nf: true, target: t, exists: !!t };
@@ -2250,7 +2266,7 @@
           (progress != null && !g.series && !!t.finished_date)
         );
         return it;
-      }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      }).sort((a, b) => (b.date || "").localeCompare(a.date || "")), ...wlItems];
     }
 
     // Yer imi (bookmarklet) kodu — netflix.com'da çalışır
@@ -2261,13 +2277,15 @@ const b=document.createElement("div");b.style.cssText="position:fixed;z-index:21
 try{say("İzlemeye Devam Et okunuyor…");
 const cw=[];document.querySelectorAll(".progress-completed").forEach(pc=>{const w=parseFloat(pc.style.width);const pb=pc.parentElement;const pct=isFinite(w)&&w>0?w:Math.round(pc.getBoundingClientRect().width/Math.max(1,pb.getBoundingClientRect().width)*100);let c=pc;for(let i=0;i<12&&c&&!c.querySelector("[aria-label]");i++)c=c.parentElement;const t=c&&c.querySelector("[aria-label]")&&c.querySelector("[aria-label]").getAttribute("aria-label");if(t&&pct>0)cw.push({title:t.trim(),pct})});
 const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin verip tekrar tıkla.");return}
+const ml=new Set();const lh=[...document.querySelectorAll("h1,h2,h3")].find(x=>/^(Listem|My List)$/i.test(x.textContent.trim()));const ls=lh&&lh.closest("section");
+if(ls){say("Listem okunuyor…");const nx=[...ls.querySelectorAll("button")].find(x=>/Daha fazla|more/i.test(x.getAttribute("aria-label")||x.textContent));const g=()=>ls.querySelectorAll("[aria-label]").forEach(e=>{const t=e.getAttribute("aria-label");if(t&&!/göster|show/i.test(t))ml.add(t.trim())});g();let last=-1,k=0;while(nx&&k<150&&ml.size!==last){last=ml.size;nx.click();k++;await new Promise(r=>setTimeout(r,700));g();say("Listem okunuyor… "+ml.size)}}
 const h=[];let after=null;const guid=window.netflix&&netflix.reactContext&&netflix.reactContext.models.userInfo&&netflix.reactContext.models.userInfo.data.guid;
 if(guid)for(let p=0;p<80;p++){say("Geçmiş okunuyor… "+h.length);let j;try{const r=await fetch("/graphql",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({operationName:"ViewingHistoryPaginated",variables:{profileGuid:guid,first:100,after},extensions:{persistedQuery:{id:"d17f5a15-6eff-464c-8099-1a1fe5a4d82c",version:102}}})});j=await r.json()}catch(e){break}
 const c=j&&j.data&&j.data.profile&&j.data.profile.viewingHistoryPaginated;if(!c||!c.edges||!c.edges.length)break;for(const e of c.edges){const n=e.node,v=n.video||{};h.push({t:n.lastWatchedTimeMs,title:v.title,season:v.parentSeason&&v.parentSeason.title||null,show:v.parentShow&&v.parentShow.title||null})}
 if(c.pageInfo&&c.pageInfo.hasNextPage===false)break;after=c.edges[c.edges.length-1].cursor}
 say("Film Arşivim'e gönderiliyor…");
-const msg={type:"filmarsivim-netflix",v:1,nonce:Date.now(),history:h,continueWatching:cw};let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
-addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓ "+h.length+" kayıt, "+cw.length+" yarım");setTimeout(()=>b.remove(),5000)}})}catch(e){say("Hata: "+e.message)}})()`;
+const msg={type:"filmarsivim-netflix",v:2,nonce:Date.now(),history:h,continueWatching:cw,myList:[...ml]};let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
+addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓ "+h.length+" kayıt, "+cw.length+" yarım, Listem: "+ml.size);setTimeout(()=>b.remove(),5000)}})}catch(e){say("Hata: "+e.message)}})()`;
       return "javascript:" + encodeURIComponent(code.replace(/\n/g, ""));
     }
 
@@ -2397,7 +2415,8 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       const epFields = (i) => i.series && i.ep ? { season: i.ep.season, episode: i.ep.episode, episode_title: i.ep.episode_title } : {};
 
       // 1) Yeni kayıtlar
-      const fresh = chosen.filter((i) => !i.exists);
+      const fresh = chosen.filter((i) => !i.exists && !i.wl);
+      const wlFresh = chosen.filter((i) => i.wl);
       const payload = fresh.map((i) => ({
         title: i.title.slice(0, 200),
         genre: i.series ? "Dizi" : null,
@@ -2410,7 +2429,12 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
         notes: i.series ? `İzleme geçmişinden aktarıldı · ${i.count} bölüm` : "İzleme geçmişinden aktarıldı",
         ...epFields(i),
       }));
-      let added = 0, updated = 0, errMsg = "";
+      let added = 0, updated = 0, listed = 0, errMsg = "";
+      if (wlFresh.length) {
+        const { data, error } = await api.insertMany(wlFresh.map((i) => ({ title: i.title.slice(0, 200), watchlist: true, platform: "Netflix" })));
+        if (data?.length) { movies = [...data, ...movies]; listed = data.length; }
+        if (error) { console.error(error); errMsg = error.message; }
+      }
       if (payload.length) {
         const { data, error } = await api.insertMany(payload);
         if (data?.length) { movies = [...data, ...movies]; added = data.length; }
@@ -2439,10 +2463,11 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
         updated++;
       }
       render();
-      if (added) fillPosters();
+      if (added || listed) { fillPosters(); fillMeta(); }
+      updateWatchBadge();
       if (errMsg) { toast("Bazı kayıtlar aktarılamadı: " + errMsg, "err"); renderImport(); return; }
       closeModal("importModal");
-      toast([added ? `${added} kayıt eklendi` : "", updated ? `${updated} dizinin ilerlemesi güncellendi` : ""].filter(Boolean).join(" · "));
+      toast([added ? `${added} kayıt eklendi` : "", updated ? `${updated} kayıt güncellendi` : "", listed ? `${listed} yapım İzleyeceklerim'e eklendi` : ""].filter(Boolean).join(" · ") || "Değişiklik yok");
     }
 
     function askDelete(movie) {
