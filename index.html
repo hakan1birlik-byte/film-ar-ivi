@@ -265,8 +265,17 @@
           </div>
 
           <div>
-            <label for="fDate" id="fDateLabel" class="block text-sm font-medium text-zinc-300 mb-1.5">İzlenme tarihi</label>
-            <input id="fDate" type="date" class="w-full h-12 px-4 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="fStart" class="block text-sm font-medium text-zinc-300 mb-1.5">Başlama tarihi</label>
+                <input id="fStart" type="date" class="w-full h-12 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+              </div>
+              <div>
+                <label for="fFinish" class="block text-sm font-medium text-zinc-300 mb-1.5">Bitiş tarihi</label>
+                <input id="fFinish" type="date" class="w-full h-12 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+              </div>
+            </div>
+            <p id="fDateHint" class="text-xs text-zinc-500 mt-1.5">Bitiş tarihini boş bırakırsan "devam ediyor" olarak görünür.</p>
           </div>
 
           <div>
@@ -613,6 +622,69 @@
         try { localStorage.setItem(PCACHE_KEY, JSON.stringify(posterCache)); } catch {}
       }
       return url;
+    }
+
+    // ---------- Platform tahmini (TMDB: Türkiye'de hangi platformda yayında) ----------
+    const PROVIDER_MAP = [
+      [/netflix/i, "Netflix"], [/amazon|prime video/i, "Prime Video"], [/disney/i, "Disney+"], [/hbo|^max\b/i, "HBO Max"],
+      [/apple tv/i, "Apple TV+"], [/youtube/i, "YouTube"], [/mubi/i, "MUBI"], [/exxen/i, "Exxen"], [/^tod\b/i, "TOD"],
+      [/tabii/i, "Tabii"], [/^gain\b/i, "Gain"], [/blutv/i, "BluTV"], [/^tv\+|tv plus/i, "TV+"],
+    ];
+    const PLAT_KEY = "film-arsivi-platform-v1";
+    let platCache = {};
+    try { platCache = JSON.parse(localStorage.getItem(PLAT_KEY)) || {}; } catch {}
+    async function guessPlatform(title, series) {
+      if (!TMDB_API_KEY || !title) return null;
+      const key = loose(title) + (series ? "|dizi" : "");
+      if (key in platCache) return platCache[key] || null;
+      const k = encodeURIComponent(TMDB_API_KEY), type = series ? "tv" : "movie";
+      const sj = await (await fetch(`https://api.themoviedb.org/3/search/${type}?api_key=${k}&language=tr-TR&query=${encodeURIComponent(title)}`)).json();
+      const hit = (sj.results || [])[0];
+      let found = null;
+      if (hit) {
+        const pj = await (await fetch(`https://api.themoviedb.org/3/${type}/${hit.id}/watch/providers?api_key=${k}`)).json();
+        const tr = pj.results?.TR || {};
+        const names = [...(tr.flatrate || []), ...(tr.ads || []), ...(tr.free || [])].map((p) => p.provider_name);
+        const mapped = [...new Set(names.map((n) => PROVIDER_MAP.find(([re]) => re.test(n))?.[1]).filter(Boolean))];
+        // Birden fazla platformdaysa en çok kullandığını seç
+        const use = {};
+        movies.forEach((m) => { if (m.platform) use[m.platform] = (use[m.platform] || 0) + 1; });
+        mapped.sort((a, b) => (use[b] || 0) - (use[a] || 0));
+        found = mapped[0] || null;
+      }
+      platCache[key] = found || "";
+      try { localStorage.setItem(PLAT_KEY, JSON.stringify(platCache)); } catch {}
+      return found;
+    }
+    async function autoPlatform() {
+      const title = $("fTitle").value.trim();
+      if (!title || $("fPlatform").value) return;
+      let p = null;
+      try { p = await guessPlatform(title, $("fGenre").value === "Dizi"); } catch {}
+      if (!p || $("fPlatform").value || $("fTitle").value.trim() !== title) return;
+      $("fPlatform").value = p;
+      $("fPlatformHint")?.remove();
+      $("fPlatform").insertAdjacentHTML("afterend", `<p id="fPlatformHint" class="text-[11px] text-zinc-500 mt-1">Otomatik seçildi (Türkiye'de ${esc(p)}'te yayında)</p>`);
+    }
+    // Platformu boş kayıtlar için arka planda tahmin edip kaydeder
+    let platRunning = false;
+    const platTried = new Set();
+    async function fillPlatforms() {
+      if (platRunning || !TMDB_API_KEY) return;
+      platRunning = true;
+      try {
+        for (const m of [...movies]) {
+          if (m.platform || platTried.has(m.id)) continue;
+          platTried.add(m.id);
+          let p = null;
+          try { p = await guessPlatform(m.title, isSeries(m)); } catch {}
+          if (!p || !movies.some((x) => x.id === m.id)) continue;
+          const { data, error } = await api.update(m.id, { platform: p });
+          if (error) { console.error(error); break; }
+          movies = movies.map((x) => (x.id === m.id ? data : x));
+          render();
+        }
+      } finally { platRunning = false; }
     }
 
     // ---------- Oyuncular (TMDB anahtarı varsa TMDB, yoksa Wikidata) ----------
@@ -1018,7 +1090,7 @@
     async function doMigrate() {
       const recs = localRecords();
       const have = new Set(movies.map((m) => loose(m.title)));
-      const FIELDS = ["title", "genre", "rating", "watched_date", "notes", "poster_url", "platform", "season", "episode", "episode_title"];
+      const FIELDS = ["title", "genre", "rating", "watched_date", "started_date", "finished_date", "notes", "poster_url", "platform", "season", "episode", "episode_title"];
       const payload = recs.filter((m) => m.title && !have.has(loose(m.title)))
         .map((m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] ?? null])));
       const btn = $("migrateGo"); btn.disabled = true; btn.textContent = "Aktarılıyor…";
@@ -1040,6 +1112,7 @@
       render();
       if (!error) checkMigrate();
       fillPosters();
+      fillPlatforms();
     }
 
     // ---------- Liste görünümü ----------
@@ -1091,6 +1164,22 @@
       return `${Math.floor(days / 365)} yıl önce`;
     }
     const hasEp = (m) => m.season != null || m.episode != null;
+    const isSeries = (m) => m.genre === "Dizi";
+    const startOf = (m) => m.started_date || m.watched_date || null;
+    // Film: izlendiği gün bitmiş sayılır; dizi: "Bitirdim" ile bitiş tarihi girilir
+    const finishOf = (m) => m.finished_date || (!isSeries(m) ? m.watched_date || null : null);
+    const dayDiff = (a, b) => {
+      const d = (x) => { const [y, mo, da] = x.split("-").map(Number); return new Date(y, mo - 1, da); };
+      return Math.round((d(b) - d(a)) / 864e5);
+    };
+    function durationText(m) {
+      const s = startOf(m);
+      if (!s) return "";
+      const f = finishOf(m);
+      if (f) { const n = Math.max(1, dayDiff(s, f) + 1); return `${n} günde izlendi`; }
+      const n = Math.max(1, dayDiff(s, todayStr()) + 1);
+      return `${n} gündür izleniyor`;
+    }
     const epShort = (m) => hasEp(m) ? [m.season != null ? `S${m.season}` : "", m.episode != null ? `B${m.episode}` : ""].filter(Boolean).join(":") : "";
     const epLong = (m) => [m.season != null ? `${m.season}. Sezon` : "", m.episode != null ? `${m.episode}. Bölüm` : ""].filter(Boolean).join(", ");
     const platLabel = (p) => `<span class="font-bold" style="color:${platColor(p)}">${esc(p)}</span>`;
@@ -1135,7 +1224,7 @@
         </div>
         ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" onload="this.previousElementSibling.style.opacity=0" onerror="this.remove()" />` : ""}
         ${(() => {
-          const bits = [m.platform ? platLabel(m.platform) : "", epShort(m) ? `<span class="text-white font-semibold">${epShort(m)}</span>` : "", m.watched_date ? `<span>${relTime(m.watched_date)}</span>` : ""].filter(Boolean);
+          const bits = [m.platform ? platLabel(m.platform) : "", isSeries(m) && m.finished_date ? `<span class="text-green-400 font-semibold">Bitti</span>` : epShort(m) ? `<span class="text-white font-semibold">${epShort(m)}</span>` : "", m.watched_date ? `<span>${relTime(m.watched_date)}</span>` : ""].filter(Boolean);
           if (!bits.length) return `
         <div class="absolute inset-x-0 bottom-0 px-2 pb-2 pt-10 bg-gradient-to-t from-black via-black/70 to-transparent opacity-0 group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100 transition-opacity">
           <p class="text-xs font-bold leading-tight line-clamp-2">${esc(m.title)}</p>
@@ -1258,7 +1347,7 @@
       setHero(pickHero());
       const byDateDesc = (a, b) => (b.watched_date || "").localeCompare(a.watched_date || "");
       const rows = [
-        ["İzlemeye devam et", movies.filter((m) => m.genre === "Dizi" && hasEp(m)).sort(byDateDesc)],
+        ["İzlemeye devam et", movies.filter((m) => m.genre === "Dizi" && hasEp(m) && !m.finished_date).sort(byDateDesc)],
         ["Son izlediklerin", movies.filter((m) => m.watched_date).sort(byDateDesc).slice(0, 20)],
         ["En yüksek puanlıların", movies.filter((m) => m.rating != null && Number(m.rating) >= 8).sort((a, b) => b.rating - a.rating)],
         ["Puan bekleyenler", movies.filter((m) => m.rating == null).sort(byDateDesc)],
@@ -1320,8 +1409,14 @@
           <dd>${m.platform ? `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${platColor(m.platform)}"></span>${esc(m.platform)}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
           ${m.genre === "Dizi" || hasEp(m) ? `<dt class="text-zinc-500">Kaldığın yer</dt>
           <dd>${hasEp(m) ? `<span class="font-semibold">${esc(epLong(m))}</span>${m.episode_title ? ` <span class="text-zinc-400">· ${esc(m.episode_title)}</span>` : ""}` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>` : ""}
-          <dt class="text-zinc-500">${m.genre === "Dizi" ? "Son bölümü izleme" : "İzleme tarihi"}</dt>
-          <dd>${m.watched_date ? `${esc(fmtDate(m.watched_date))} <span class="text-zinc-400">· ${esc(relTime(m.watched_date))}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
+          <dt class="text-zinc-500">Başlama</dt>
+          <dd>${startOf(m) ? esc(fmtDate(startOf(m))) : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
+          <dt class="text-zinc-500">Bitiş</dt>
+          <dd>${finishOf(m) ? `${esc(fmtDate(finishOf(m)))} <span class="text-zinc-400">· ${esc(relTime(finishOf(m)))}</span>` : `<span class="text-amber-300">Devam ediyor</span>`}</dd>
+          ${isSeries(m) && !finishOf(m) && m.watched_date && m.watched_date !== startOf(m) ? `<dt class="text-zinc-500">Son bölüm</dt>
+          <dd>${esc(fmtDate(m.watched_date))} <span class="text-zinc-400">· ${esc(relTime(m.watched_date))}</span></dd>` : ""}
+          ${durationText(m) ? `<dt class="text-zinc-500">Süre</dt>
+          <dd class="font-semibold ${finishOf(m) ? "text-green-400" : "text-white"}">${esc(durationText(m))}</dd>` : ""}
         </dl>
         ${m.genre === "Dizi" ? `
         <div class="flex flex-wrap gap-2 -mt-2 mb-5 pb-5 border-b border-zinc-700/70">
@@ -1332,6 +1427,9 @@
           <button type="button" data-season-next class="flex-1 sm:flex-none h-11 px-5 rounded-md bg-white/10 hover:bg-white/20 active:bg-white/25 font-semibold text-sm">
             Yeni sezona geç <span class="opacity-70">→ ${esc(epShort({ season: (m.season ?? 0) + 1, episode: 1 }))}</span>
           </button>
+          ${finishOf(m)
+            ? `<button type="button" data-unfinish class="flex-1 sm:flex-none h-11 px-5 rounded-md bg-white/10 hover:bg-white/20 font-semibold text-sm">Devam ediyorum</button>`
+            : `<button type="button" data-finish class="flex-1 sm:flex-none h-11 px-5 rounded-md border border-green-500/60 text-green-400 hover:bg-green-500/10 font-bold text-sm">✓ Bitirdim</button>`}
         </div>` : ""}
         <div class="mb-5 pb-5 border-b border-zinc-700/70">
           <p class="text-sm font-semibold mb-3">Oyuncular</p>
@@ -1387,14 +1485,29 @@
     async function advanceEpisode(newSeason) {
       const m = findMovie(detailId);
       if (!m) return;
+      const base = { episode_title: null, watched_date: todayStr(), started_date: startOf(m) || todayStr(), finished_date: null };
       const patch = newSeason
-        ? { season: (m.season ?? 0) + 1, episode: 1, episode_title: null, watched_date: todayStr() }
-        : { season: m.season ?? 1, episode: (m.episode ?? 0) + 1, episode_title: null, watched_date: todayStr() };
+        ? { ...base, season: (m.season ?? 0) + 1, episode: 1 }
+        : { ...base, season: m.season ?? 1, episode: (m.episode ?? 0) + 1 };
       const { data, error } = await api.update(m.id, patch);
       if (error) { console.error(error); toast("Kaydedilemedi: " + error.message, "err"); return; }
       movies = movies.map((x) => (x.id === m.id ? data : x));
       render();
       toast(`${m.title}: ${epLong(data)} olarak kaydedildi`);
+    }
+
+    async function setFinished(done) {
+      const m = findMovie(detailId);
+      if (!m) return;
+      const t = todayStr();
+      const patch = done
+        ? { finished_date: t, watched_date: t, started_date: startOf(m) || t }
+        : { finished_date: null };
+      const { data, error } = await api.update(m.id, patch);
+      if (error) { console.error(error); toast("Kaydedilemedi: " + error.message, "err"); return; }
+      movies = movies.map((x) => (x.id === m.id ? data : x));
+      render();
+      toast(done ? `${m.title}: ${durationText(data)} 🎉` : `${m.title}: izlemeye devam`);
     }
 
     async function setPoster(id, url) {
@@ -1474,8 +1587,10 @@
       $("fEpTitle").value = movie?.episode_title ?? "";
       syncSeriesFields();
       setRating(movie?.rating ?? 7);
-      $("fDate").value = movie ? (movie.watched_date ?? "") : todayStr();
-      $("fDate").max = todayStr();
+      $("fStart").value = movie ? (startOf(movie) ?? "") : todayStr();
+      $("fFinish").value = movie ? (finishOf(movie) ?? "") : todayStr();
+      $("fStart").max = $("fFinish").max = todayStr();
+      $("fPlatformHint")?.remove();
       $("fNotes").value = movie?.notes ?? "";
       $("fPoster").value = movie?.poster_url ?? "";
       updatePosterPreview();
@@ -1493,7 +1608,9 @@
         title,
         genre: $("fGenre").value || null,
         rating: Number($("fRating").value),
-        watched_date: $("fDate").value || null,
+        started_date: $("fStart").value || null,
+        finished_date: $("fFinish").value || null,
+        watched_date: [$("fStart").value, $("fFinish").value, editingId ? findMovie(editingId)?.watched_date : null].filter(Boolean).sort().pop() || null,
         notes: $("fNotes").value.trim() || null,
         platform: $("fPlatform").value || null,
         season: $("fGenre").value === "Dizi" && $("fSeason").value ? Math.max(1, parseInt($("fSeason").value, 10)) : null,
@@ -1502,6 +1619,9 @@
         poster_url: $("fPoster").value.trim() || (editingId && findMovie(editingId)?.poster_url === "" ? "" : null),
       };
 
+      if (payload.started_date && payload.finished_date && payload.finished_date < payload.started_date) {
+        toast("Bitiş tarihi başlama tarihinden önce olamaz.", "err"); return;
+      }
       const btn = $("saveBtn"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Kaydediliyor…";
       const { data, error } = editingId ? await api.update(editingId, payload) : await api.insert(payload);
       btn.disabled = false; btn.textContent = label;
@@ -1513,12 +1633,15 @@
       closeModal("formModal");
       render();
       if (!data.poster_url) { posterTried.delete(data.id); fillPosters(); }
+      if (!data.platform) { platTried.delete(data.id); fillPlatforms(); }
     }
 
     function syncSeriesFields() {
       const series = $("fGenre").value === "Dizi";
       $("seriesFields").classList.toggle("hidden", !series);
-      $("fDateLabel").textContent = series ? "Son bölümü izleme tarihi" : "İzlenme tarihi";
+      // Yeni dizide bitiş tarihi kendiliğinden dolmasın
+      if (series && !editingId && $("fFinish").value === todayStr() && $("fStart").value === todayStr()) $("fFinish").value = "";
+      $("fDateHint").textContent = series ? "Diziyi bitirince bitiş tarihini gir ya da detaydaki \"Bitirdim\" butonuna bas." : "Bitiş tarihini boş bırakırsan \"devam ediyor\" olarak görünür.";
     }
 
     function updatePosterPreview() {
@@ -1618,8 +1741,9 @@
         const key = loose(name);
         if (!key) continue;
         const date = di >= 0 ? parseDate(r[di]) : null;
-        const it = map.get(key) || { title: name, series, date: null, count: 0, ep: null, target: existing.get(key) || null };
+        const it = map.get(key) || { title: name, series, date: null, first: null, count: 0, ep: null, target: existing.get(key) || null };
         it.count++;
+        if (date && (!it.first || date < it.first)) it.first = date;
         it.series = it.series || series;
         // Netflix dosyası en yeniden eskiye sıralı: aynı tarihte ilk görülen bölüm en sonuncusudur
         if (date && (!it.date || date > it.date)) { it.date = date; if (ep) it.ep = ep; }
@@ -1630,7 +1754,8 @@
         const t = it.target;
         it.exists = !!t;
         // Arşivde olan dizi daha yeni bir bölümle görünüyorsa ilerlemesini güncelle
-        it.update = !!(t && it.series && it.date && (!t.watched_date || it.date > t.watched_date));
+        it.update = !!(t && it.series && it.date && (!t.watched_date || it.date > t.watched_date))
+          || !!(t && it.first && (!t.started_date || it.first < t.started_date));   // başlama tarihini tamamla
       }
       return [...map.values()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     }
@@ -1730,8 +1855,9 @@
           const key = (isEp ? "tv:" : "mv:") + (obj.ids?.trakt ?? obj.title);
           const date = h.watched_at ? h.watched_at.slice(0, 10) : null;
           let g = groups.get(key);
-          if (!g) { g = { series: isEp, en: obj.title, tmdb: obj.ids?.tmdb, date: null, count: 0, ep: null }; groups.set(key, g); }
+          if (!g) { g = { series: isEp, en: obj.title, tmdb: obj.ids?.tmdb, date: null, first: null, count: 0, ep: null }; groups.set(key, g); }
           g.count++;
+          if (date && (!g.first || date < g.first)) g.first = date;
           if (date && (!g.date || date > g.date)) {
             g.date = date;
             if (isEp && h.episode) g.ep = { season: h.episode.season ?? null, episode: h.episode.number ?? null, episode_title: h.episode.title || null };
@@ -1755,8 +1881,9 @@
         const items = list.map((g) => {
           const target = existing.get(loose(g.tr || "")) || existing.get(loose(g.en)) || null;
           return {
-            title: g.tr || g.en, series: g.series, date: g.date, count: g.count, ep: g.ep, target, exists: !!target,
-            update: !!(target && g.series && g.date && (!target.watched_date || g.date > target.watched_date)),
+            title: g.tr || g.en, series: g.series, date: g.date, first: g.first, count: g.count, ep: g.ep, target, exists: !!target,
+            update: !!(target && g.series && g.date && (!target.watched_date || g.date > target.watched_date))
+              || !!(target && g.first && (!target.started_date || g.first < target.started_date)),
           };
         }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         msg("");
@@ -1782,6 +1909,8 @@
         platform,
         rating: null,
         watched_date: i.date,
+        started_date: i.first || i.date,
+        finished_date: i.series ? null : i.date,
         notes: i.series ? `İzleme geçmişinden aktarıldı · ${i.count} bölüm` : "İzleme geçmişinden aktarıldı",
         ...epFields(i),
       }));
@@ -1793,7 +1922,10 @@
       }
       // 2) Arşivdeki dizilerin kaldığı bölümü ve son izleme tarihini güncelle
       for (const i of chosen.filter((x) => x.update)) {
-        const patch = { watched_date: i.date, ...epFields(i) };
+        const t = i.target, patch = {};
+        if (i.series && i.date && (!t.watched_date || i.date > t.watched_date)) Object.assign(patch, { watched_date: i.date, ...epFields(i) });
+        if (i.first && (!t.started_date || i.first < t.started_date)) patch.started_date = i.first;
+        if (!i.series && !t.finished_date && (t.watched_date || i.date)) patch.finished_date = t.watched_date || i.date;
         if (!i.target.platform && platform) patch.platform = platform;
         const { data, error } = await api.update(i.target.id, patch);
         if (error) { console.error(error); errMsg = error.message; continue; }
@@ -1844,8 +1976,10 @@
 
     // Tüm sayfa için tek tıklama dinleyicisi (kutucuklar, vitrin, detay, sıra okları)
     document.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove],[data-ep-next],[data-season-next]");
+      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove],[data-ep-next],[data-season-next],[data-finish],[data-unfinish]");
       if (!t) return;
+      if (t.dataset.finish != null) return setFinished(true);
+      if (t.dataset.unfinish != null) return setFinished(false);
       if (t.dataset.epNext != null) return advanceEpisode(false);
       if (t.dataset.seasonNext != null) return advanceEpisode(true);
       if (t.dataset.posterPanel != null) { $("posterPanel")?.classList.toggle("hidden"); return; }
@@ -1899,7 +2033,8 @@
       filters.platform = filters.platform === b.dataset.platform ? "" : b.dataset.platform;
       render();
     });
-    $("fGenre").addEventListener("change", syncSeriesFields);
+    $("fGenre").addEventListener("change", () => { syncSeriesFields(); autoPlatform(); });
+    $("fPlatform").addEventListener("change", () => $("fPlatformHint")?.remove());
 
     $("authForm").addEventListener("submit", submitAuth);
     $("forgotBtn").addEventListener("click", forgotPassword);
@@ -1909,7 +2044,7 @@
 
     $("fPoster").addEventListener("input", updatePosterPreview);
     $("findPosterBtn").addEventListener("click", () => autoFindPoster(true));
-    $("fTitle").addEventListener("blur", () => autoFindPoster(false));
+    $("fTitle").addEventListener("blur", () => { autoFindPoster(false); autoPlatform(); });
     $("importFile").addEventListener("change", onImportFile);
     $("importBack").addEventListener("click", openImport);
     $("importGo").addEventListener("click", doImport);

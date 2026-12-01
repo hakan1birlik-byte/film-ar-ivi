@@ -14,7 +14,9 @@ create table if not exists public.movies (
   platform text,
   season smallint,
   episode smallint,
-  episode_title text
+  episode_title text,
+  started_date date,
+  finished_date date
 );
 
 -- Tablo önceden user_id olmadan oluşturulduysa:
@@ -28,6 +30,10 @@ alter table public.movies add column if not exists platform text;
 alter table public.movies add column if not exists season smallint;
 alter table public.movies add column if not exists episode smallint;
 alter table public.movies add column if not exists episode_title text;
+
+-- Başlama / bitiş tarihi (sonradan eklendi)
+alter table public.movies add column if not exists started_date date;
+alter table public.movies add column if not exists finished_date date;
 
 create index if not exists movies_user_id_idx on public.movies(user_id);
 
