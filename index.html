@@ -67,14 +67,17 @@
     <div class="px-3 sm:px-8 lg:px-12 h-16 sm:h-[68px] flex items-center gap-2 sm:gap-3">
       <a href="#" class="flex flex-col select-none">
         <span class="font-display text-[24px] sm:text-[36px] leading-none tracking-wide text-brand">FİLM ARŞİVİM</span>
-        <span id="ownerName" title="Adını değiştirmek için dokun" class="mt-0.5 max-w-[150px] sm:max-w-[260px] truncate text-[10px] sm:text-xs font-semibold tracking-[.12em] text-zinc-300 hover:text-white"></span>
+        <span class="mt-0.5 flex items-center gap-1.5 min-w-0">
+          <span id="ownerName" title="Adını değiştirmek için dokun" class="max-w-[120px] sm:max-w-[200px] truncate text-[10px] sm:text-xs font-semibold tracking-[.12em] text-zinc-300 hover:text-white"></span>
+          <span id="clockMini" class="xl:hidden shrink-0 text-[10px] sm:text-xs font-semibold tabular-nums text-zinc-400 before:content-['·'] before:mr-1.5 before:text-zinc-600"></span>
+        </span>
       </a>
       <!-- Tarih ve saat -->
-      <div id="clockBar" aria-live="off" class="hidden sm:flex items-center gap-2.5 ml-2 lg:ml-5 pl-3 lg:pl-5 border-l border-white/15 select-none">
+      <div id="clockBar" aria-live="off" class="hidden xl:flex items-center gap-2.5 ml-5 pl-5 border-l border-white/15 select-none">
         <svg class="w-4 h-4 text-brand shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <div class="leading-tight">
-          <div id="clockTime" class="font-display text-[20px] lg:text-[24px] tracking-wider text-white tabular-nums">--:--</div>
-          <div id="clockDate" class="text-[10px] lg:text-[11px] font-semibold uppercase tracking-[.14em] text-zinc-400 whitespace-nowrap"></div>
+          <div id="clockTime" class="font-display text-[24px] tracking-wider text-white tabular-nums">--:--</div>
+          <div id="clockDate" class="text-[11px] font-semibold uppercase tracking-[.14em] text-zinc-400 whitespace-nowrap"></div>
         </div>
       </div>
       <div class="ml-auto flex items-center gap-0.5 sm:gap-2">
@@ -1136,7 +1139,11 @@
       $("clockTime").innerHTML = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }).replace(":", `<span class="${d.getSeconds() % 2 ? "opacity-30" : ""}">:</span>`);
       $("clockDate").textContent = `${d.toLocaleDateString("tr-TR", { weekday: "long" })}, ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}`;
     }
-    tickClock(); setInterval(tickClock, 1000);
+    function tickMini() {
+      const d = new Date();
+      $("clockMini").textContent = `${d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} · ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}`;
+    }
+    tickClock(); tickMini(); setInterval(() => { tickClock(); tickMini(); }, 1000);
 
     // ---------- Kimlik doğrulama (Supabase Auth) ----------
     const authErrTR = (msg = "") => {
