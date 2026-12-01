@@ -319,12 +319,19 @@
           <div class="rounded-md bg-gradient-to-br from-brand/25 to-transparent border border-brand/40 p-4">
             <p class="font-bold text-white">Netflix'ten tek tıkla güncelle <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-brand text-white align-middle">önerilen</span></p>
             <p class="text-xs text-zinc-300 mt-1">Tüm izleme geçmişini, dizilerde kaldığın bölümü ve <b>yarım kalan filmlerin yüzde kaçını izlediğini</b> getirir. Bilgisayarda Chrome ile:</p>
-            <ol class="list-decimal pl-5 mt-2 space-y-1 text-xs text-zinc-300">
-              <li>Aşağıdaki kırmızı düğmeyi tutup <b>yer imleri çubuğuna sürükle</b> (çubuk görünmüyorsa ⌘ + Shift + B).</li>
-              <li><b>netflix.com/browse/my-list</b> (Netflix'im) sayfasını aç, yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla. Bu sayfada <b>Listem</b> de İzleyeceklerim'e gelir.</li>
-              <li>Üstteki kırmızı şeritte okuma bitince <b>Film Arşivim'e gönder →</b>'e bas; Film Arşivim açılır, listeyi kontrol edip <b>aktar</b>'a bas.</li>
+            <p class="text-xs text-white font-semibold mt-3">Bir kerelik kurulum (1 dakika):</p>
+            <ol class="list-decimal pl-5 mt-1 space-y-1.5 text-xs text-zinc-300">
+              <li><button type="button" id="nfCopy" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-white text-black font-bold text-xs hover:bg-white/80">📋 Yer imi kodunu kopyala</button></li>
+              <li>Chrome'da <b>yer imleri çubuğunda boş bir yere sağ tıkla</b> → <b>"Sayfa ekle…"</b> seç. (Çubuk görünmüyorsa ⌘ + Shift + B.)</li>
+              <li><b>Ad:</b> <code class="px-1 rounded bg-black/40">Film Arşivim'e gönder</code> — <b>URL:</b> kutusunu tamamen silip <b>⌘ + V</b> ile yapıştır → <b>Kaydet</b>.</li>
             </ol>
-            <a id="nfBookmarklet" href="#" draggable="true" class="mt-3 inline-flex items-center gap-2 h-10 px-4 rounded bg-brand hover:bg-brand-hover text-white font-bold text-sm cursor-grab">🎬 Film Arşivim'e gönder</a>
+            <p class="text-xs text-white font-semibold mt-3">Her güncellemede:</p>
+            <ol class="list-decimal pl-5 mt-1 space-y-1 text-xs text-zinc-300">
+              <li><a class="underline text-white" href="https://www.netflix.com/browse/my-list" target="_blank" rel="noopener">netflix.com/browse/my-list</a> sayfasını aç, yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla.</li>
+              <li>Kırmızı şeritte okuma bitince (yaklaşık 1 dk) <b>Film Arşivim'e gönder →</b>'e bas; açılan pencerede <b>aktar</b> de.</li>
+            </ol>
+            <p class="text-[11px] text-zinc-400 mt-2">Sürüklemeyi tercih edersen bu düğmeyi doğrudan yer imleri çubuğuna da sürükleyebilirsin:</p>
+            <a id="nfBookmarklet" href="#" draggable="true" class="mt-1 inline-flex items-center gap-2 h-9 px-3 rounded bg-brand hover:bg-brand-hover text-white font-bold text-xs cursor-grab">🎬 Film Arşivim'e gönder</a>
           </div>
           <ol class="list-decimal pl-5 space-y-1">
             <li><a class="text-white underline" href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener">netflix.com/viewingactivity</a> sayfasını aç (doğru profili seç).</li>
@@ -2601,6 +2608,11 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
     $("exportCsv").addEventListener("click", exportCsv);
     $("wlSearch").addEventListener("input", (e) => { clearTimeout(wlTimer); const q = e.target.value.trim(); wlTimer = setTimeout(() => searchWatch(q), 400); });
     $("wlSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(wlTimer); searchWatch(e.target.value.trim()); } });
+    $("nfCopy").addEventListener("click", async () => {
+      const code = netflixBookmarklet();
+      try { await navigator.clipboard.writeText(code); toast("Yer imi kodu kopyalandı · şimdi yer imleri çubuğuna sağ tıkla → Sayfa ekle"); }
+      catch { const ta = document.createElement("textarea"); ta.value = code; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("Yer imi kodu kopyalandı"); }
+    });
     $("nfBookmarklet").addEventListener("click", (e) => { e.preventDefault(); toast("Bu düğmeye burada tıklama; yer imleri çubuğuna sürükle ve netflix.com'da kullan."); });
     $("migrateGo").addEventListener("click", doMigrate);
     $("adminBtn").addEventListener("click", openAdmin);
