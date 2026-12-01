@@ -1497,8 +1497,6 @@
         ["İzleyeceklerin", watchlist()],
         ["İzlemeye devam et", movies.filter((m) => (m.genre === "Dizi" && hasEp(m) && !m.finished_date) || hasProgress(m)).sort(byDateDesc)],
         ["Son izlediklerin", movies.filter((m) => m.watched_date).sort(byDateDesc).slice(0, 20)],
-        ["En yüksek puanlıların", movies.filter((m) => m.rating != null && Number(m.rating) >= 8).sort((a, b) => b.rating - a.rating)],
-        ["Puan bekleyenler", movies.filter((m) => m.rating == null).sort(byDateDesc)],
         ...[...GENRES, ...new Set(movies.map((m) => m.genre).filter((g) => g && !GENRES.includes(g)))]
           .map((g) => [g === "Dizi" ? "Diziler" : g, movies.filter((m) => m.genre === g).sort(byDateDesc)])
           .filter(([, l]) => l.length >= 2),
