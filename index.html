@@ -2286,8 +2286,8 @@
 const H=location.hostname,P=location.pathname,NF=/(^|\\.)netflix\\.com$/.test(H),PV=/(^|\\.)primevideo\\.com$/.test(H),HB=/(^|\\.)(hbomax|max)\\.com$/.test(H);
 if(!NF&&!PV&&!HB){alert("Bu düğmeyi netflix.com, primevideo.com ya da hbomax.com'da kullan.");return}
 const b=document.createElement("div");b.style.cssText="position:fixed;z-index:2147483647;left:50%;top:18px;transform:translateX(-50%);max-width:92vw;background:#e50914;color:#fff;font:600 15px system-ui;padding:12px 18px;border-radius:8px;box-shadow:0 8px 30px #000a";document.body.appendChild(b);const say=t=>b.textContent="Film Arşivim: "+t;const W=ms=>new Promise(r=>setTimeout(r,ms));
-const cl=t=>String(t||"").replace(/[\\u2066-\\u2069\\u200e\\u200f]/g,"").replace(/\\s*\\((4K|UHD|4K UHD|HD)[^)]*\\)\\s*$/i,"").trim();
-const SZ=/^(.*?)(?:\\s*[-–,:]\\s*|\\s+)((?:\\d+\\.\\s*)?(?:Sezon|Season|Series|Staffel|Temporada)(?:\\s*\\d+)?)$/i;
+const cl=t=>String(t||"").replace(/[\\u2066-\\u2069\\u200e\\u200f]/g,"").replace(/\\s*[([](4K|UHD|Ultra HD|HD)[^)\\]]*[)\\]]\\s*$/i,"").trim();
+const SZ=/^(.*?)(?:\\s*[-–,:]\\s*|\\s+)((?:(?:\\d+\\.|Birinci|İkinci|Üçüncü|Dördüncü|Beşinci|Altıncı|Yedinci)\\s*)?(?:Sezon|Season|Series|Staffel|Temporada)(?:\\s*\\d+)?)$/i;
 const sp=t=>{t=cl(t);const m=t.match(SZ);return m&&m[1]?{show:m[1].trim(),season:m[2]}:{show:null,season:null,title:t}};
 let src="Netflix",h=[],cw=[];const ml=new Set();
 try{
