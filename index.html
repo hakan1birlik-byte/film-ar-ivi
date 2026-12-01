@@ -2415,8 +2415,17 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       const epFields = (i) => i.series && i.ep ? { season: i.ep.season, episode: i.ep.episode, episode_title: i.ep.episode_title } : {};
 
       // 1) Yeni kayıtlar
-      const fresh = chosen.filter((i) => !i.exists && !i.wl);
-      const wlFresh = chosen.filter((i) => i.wl);
+      // Başka bir sekmede aynı aktarma yapılmış olabilir: veritabanındaki güncel listeyle karşılaştır
+      if (!DEMO) {
+        const { data: now } = await api.list();
+        if (now) {
+          const ids = new Set(movies.map((m) => m.id));
+          now.forEach((m) => { if (!ids.has(m.id)) movies.push(m); });
+        }
+      }
+      const haveNow = new Set(movies.map((m) => loose(m.title)));
+      const fresh = chosen.filter((i) => !i.exists && !i.wl && !haveNow.has(loose(i.title)));
+      const wlFresh = chosen.filter((i) => i.wl && !haveNow.has(loose(i.title)));
       const payload = fresh.map((i) => ({
         title: i.title.slice(0, 200),
         genre: i.series ? "Dizi" : null,
