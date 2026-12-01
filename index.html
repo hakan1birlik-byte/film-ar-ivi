@@ -111,6 +111,10 @@
           class="w-full h-14 px-4 rounded bg-ink-600/80 border border-zinc-600 focus:border-white outline-none text-base placeholder:text-zinc-400" />
         <input id="aPass" type="password" autocomplete="current-password" placeholder="Şifre (en az 6 karakter)" aria-label="Şifre"
           class="w-full h-14 px-4 rounded bg-ink-600/80 border border-zinc-600 focus:border-white outline-none text-base placeholder:text-zinc-400" />
+        <label class="flex items-center gap-3 h-8 text-sm text-zinc-300 cursor-pointer select-none w-fit">
+          <input id="aRemember" type="checkbox" checked class="w-5 h-5 rounded accent-[#e50914] cursor-pointer" />
+          Beni hatırla
+        </label>
         <p id="authErr" class="hidden text-sm text-[#e87c03]"></p>
         <p id="authInfo" class="hidden text-sm text-green-400"></p>
       </div>
@@ -918,9 +922,33 @@
       $("authInfo").textContent = info; $("authInfo").classList.toggle("hidden", !info);
     }
 
+    // "Beni hatırla": işaretliyse oturum tarayıcı kapansa da kalır (localStorage),
+    // değilse yalnızca bu sekme/oturum boyunca (sessionStorage) tutulur.
+    const REMEMBER_KEY = "film-arsivi-remember", EMAIL_KEY = "film-arsivi-email";
+    const rememberOn = () => { try { return localStorage.getItem(REMEMBER_KEY) !== "0"; } catch { return true; } };
+    const authStorage = {
+      getItem: (k) => { try { return (rememberOn() ? localStorage : sessionStorage).getItem(k); } catch { return null; } },
+      setItem: (k, v) => {
+        try {
+          const [keep, drop] = rememberOn() ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+          keep.setItem(k, v); drop.removeItem(k);
+        } catch {}
+      },
+      removeItem: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} },
+    };
+    function prefillLogin() {
+      $("aRemember").checked = rememberOn();
+      try { const em = localStorage.getItem(EMAIL_KEY); if (em && !$("aEmail").value) $("aEmail").value = em; } catch {}
+    }
+
     async function submitAuth(e) {
       e.preventDefault();
       const email = $("aEmail").value.trim(), password = $("aPass").value;
+      try {
+        const keep = $("aRemember").checked;
+        localStorage.setItem(REMEMBER_KEY, keep ? "1" : "0");
+        if (keep) localStorage.setItem(EMAIL_KEY, email); else localStorage.removeItem(EMAIL_KEY);
+      } catch {}
       if (!email || !password) return authMsg("E-posta ve şifre gerekli.");
       if (password.length < 6) return authMsg("Şifre en az 6 karakter olmalı.");
 
@@ -954,11 +982,13 @@
       session = newSession;
       if (prevUser === nextUser && prevUser) return;   // yalnızca token yenilendi
       if (session) { showApp(true); loadMovies(); checkAdmin(); }
-      else { movies = []; isAdmin = false; $("adminBtn").style.display = "none"; showApp(false); setAuthMode("login"); }
+      else { movies = []; isAdmin = false; $("adminBtn").style.display = "none"; showApp(false); setAuthMode("login"); prefillLogin(); }
     }
 
     async function initSupabase() {
-      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      });
       db.auth.onAuthStateChange((event, s) => {
         if (event === "PASSWORD_RECOVERY") {
           const pw = prompt("Yeni şifreni gir (en az 6 karakter):");
@@ -1906,6 +1936,7 @@
       loadMovies();
     } else {
       setAuthMode("login");
+      prefillLogin();
       initSupabase();
     }
   </script>
