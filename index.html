@@ -189,7 +189,7 @@
   </main>
 
   <!-- DETAY MODALI -->
-  <div id="detailModal" class="hidden fixed inset-0 z-50">
+  <div id="detailModal" class="hidden fixed inset-0 z-[55]">
     <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
     <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
       <div class="panel-enter pointer-events-auto relative w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-ink-800 rounded-t-2xl sm:rounded-lg shadow-2xl">
@@ -202,7 +202,7 @@
   </div>
 
   <!-- EKLE / DÜZENLE MODALI -->
-  <div id="formModal" class="hidden fixed inset-0 z-50">
+  <div id="formModal" class="hidden fixed inset-0 z-[60]">
     <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
     <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
       <form id="movieForm" novalidate
@@ -434,7 +434,7 @@
   </div>
 
   <!-- SİLME ONAY MODALI -->
-  <div id="deleteModal" class="hidden fixed inset-0 z-50">
+  <div id="deleteModal" class="hidden fixed inset-0 z-[65]">
     <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
     <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
       <div class="panel-enter pointer-events-auto w-full sm:max-w-sm bg-ink-800 rounded-t-2xl sm:rounded-lg p-6 sheet-pad shadow-2xl">
@@ -449,7 +449,7 @@
   </div>
 
   <!-- Bildirimler -->
-  <div id="toasts" class="fixed z-[60] left-1/2 -translate-x-1/2 bottom-6 flex flex-col gap-2 items-center w-[calc(100%-2rem)] max-w-sm pointer-events-none"></div>
+  <div id="toasts" class="fixed z-[80] left-1/2 -translate-x-1/2 bottom-6 flex flex-col gap-2 items-center w-[calc(100%-2rem)] max-w-sm pointer-events-none"></div>
 
   <script>
     /* ================================================================
@@ -2476,7 +2476,7 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
     $("fTitle").addEventListener("input", () => $("errTitle").classList.add("hidden"));
 
     document.querySelectorAll("[data-close]").forEach((el) =>
-      el.addEventListener("click", () => closeModal(el.closest(".fixed.inset-0.z-50").id))
+      el.addEventListener("click", () => closeModal(el.closest('[id$="Modal"]').id))
     );
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") MODALS.forEach(closeModal);
