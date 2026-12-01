@@ -317,7 +317,7 @@
 
         <div id="importIntro" class="text-sm text-zinc-300 space-y-3">
           <div class="rounded-md bg-gradient-to-br from-brand/25 to-transparent border border-brand/40 p-4">
-            <p class="font-bold text-white">Netflix'ten tek tıkla güncelle <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-brand text-white align-middle">önerilen</span></p>
+            <p class="font-bold text-white">Netflix · Prime Video · HBO Max'ten tek tıkla güncelle <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-brand text-white align-middle">önerilen</span></p>
             <p class="text-xs text-zinc-300 mt-1">Tüm izleme geçmişini, dizilerde kaldığın bölümü ve <b>yarım kalan filmlerin yüzde kaçını izlediğini</b> getirir. Bilgisayarda Chrome ile:</p>
             <p class="text-xs text-white font-semibold mt-3">Bir kerelik kurulum (1 dakika):</p>
             <ol class="list-decimal pl-5 mt-1 space-y-1.5 text-xs text-zinc-300">
@@ -330,6 +330,11 @@
               <li><a class="underline text-white" href="https://www.netflix.com/browse/my-list" target="_blank" rel="noopener">netflix.com/browse/my-list</a> sayfasını aç, yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla.</li>
               <li>Kırmızı şeritte okuma bitince (yaklaşık 1 dk) <b>Film Arşivim'e gönder →</b>'e bas; açılan pencerede <b>aktar</b> de.</li>
             </ol>
+            <p class="text-xs text-white font-semibold mt-3">Prime Video ve HBO Max için aynı yer imi:</p>
+            <ul class="list-disc pl-5 mt-1 space-y-1 text-xs text-zinc-300">
+              <li><a class="underline text-white" href="https://www.primevideo.com/settings/watch-history" target="_blank" rel="noopener">Prime Video → İzleme Geçmişi</a> (tüm geçmiş, tarihleri ve bölümleriyle) ve <a class="underline text-white" href="https://www.primevideo.com/mystuff/watchlist" target="_blank" rel="noopener">İzleme Listesi</a> sayfalarında ayrı ayrı bas.</li>
+              <li><a class="underline text-white" href="https://www.hbomax.com/" target="_blank" rel="noopener">HBO Max ana sayfasında</a> (İzlemeye Devam Et) ve <a class="underline text-white" href="https://www.hbomax.com/my-stuff" target="_blank" rel="noopener">Favorilerim</a> sayfasında bas. HBO Max tam izleme geçmişi vermiyor.</li>
+            </ul>
             <p class="text-[11px] text-zinc-400 mt-2">Sürüklemeyi tercih edersen bu düğmeyi doğrudan yer imleri çubuğuna da sürükleyebilirsin:</p>
             <a id="nfBookmarklet" href="#" draggable="true" class="mt-1 inline-flex items-center gap-2 h-9 px-3 rounded bg-brand hover:bg-brand-hover text-white font-bold text-xs cursor-grab">🎬 Film Arşivim'e gönder</a>
           </div>
@@ -2162,7 +2167,7 @@
           <input type="checkbox" data-i="${i}" class="w-5 h-5 shrink-0 accent-[#e50914]" ${it.checked ? "checked" : ""} ${canPick(it) ? "" : "disabled"} />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-medium text-zinc-100">${esc(it.title)}</span>
-            <span class="block text-xs text-zinc-500">${it.wl ? `<span class="text-sky-300">Netflix Listem · İzleyeceklerine eklenecek</span>` : [it.series ? `Dizi · ${it.count} bölüm` : "Film", ep ? `son: ${ep}` : "", esc(it.date ? fmtDate(it.date) : "tarih yok"), it.progress != null ? `<span class="text-amber-300">%${it.progress} izlendi · bitmedi</span>` : "", status].filter(Boolean).join(" · ")}</span>
+            <span class="block text-xs text-zinc-500">${it.wl ? `<span class="text-sky-300">${esc($("importPlatform").value || "Platform")} listesi · İzleyeceklerine eklenecek</span>` : [it.series ? `Dizi · ${it.count} bölüm` : "Film", ep ? `son: ${ep}` : "", esc(it.date ? fmtDate(it.date) : "tarih yok"), it.progress != null ? `<span class="text-amber-300">%${it.progress} izlendi · bitmedi</span>` : "", status].filter(Boolean).join(" · ")}</span>
           </span>
         </label>`;
       }).join("");
@@ -2199,14 +2204,14 @@
 
     // ---------- Netflix senkronizasyonu ----------
     // Netflix sekmesindeki "Film Arşivim'e gönder" yer imi geçmişi ve "İzlemeye Devam Et" ilerlemesini buraya yollar.
-    const NETFLIX_ORIGIN = "https://www.netflix.com";
+    const SYNC_ORIGINS = { "https://www.netflix.com": "Netflix", "https://www.primevideo.com": "Prime Video", "https://www.hbomax.com": "HBO Max", "https://play.hbomax.com": "HBO Max", "https://play.max.com": "HBO Max", "https://www.max.com": "HBO Max" };
     let pendingNetflix = null, lastNonce = null;
     window.addEventListener("message", (e) => {
-      if (e.origin !== NETFLIX_ORIGIN || e.data?.type !== "filmarsivim-netflix") return;
+      if (!SYNC_ORIGINS[e.origin] || e.data?.type !== "filmarsivim-netflix") return;
       try { e.source.postMessage({ type: "filmarsivim-ack" }, e.origin); } catch {}
       if (e.data.nonce && e.data.nonce === lastNonce) return;
       lastNonce = e.data.nonce;
-      pendingNetflix = e.data;
+      pendingNetflix = { ...e.data, src: e.data.src || SYNC_ORIGINS[e.origin] };
       processNetflix();
     });
     const isoLocal = (ms) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -2215,12 +2220,13 @@
       if (!pendingNetflix || loading || (!DEMO && !session)) return;
       const d = pendingNetflix; pendingNetflix = null;
       const items = buildFromNetflix(d);
-      if (!items.length) { toast("Netflix'ten okunacak kayıt gelmedi.", "err"); return; }
+      const src = d.src || "Netflix";
+      if (!items.length) { toast(`${src} tarafından okunacak yeni kayıt gelmedi.`, "err"); return; }
       openModal("importModal");
-      showImportPreview(items, "Netflix");
+      showImportPreview(items, src);
       const half = items.filter((i) => i.progress != null).length;
       const wln = items.filter((i) => i.wl).length;
-      toast(`Netflix'ten ${(d.history || []).length} izleme kaydı geldi${half ? ` · ${half} yarım kalmış` : ""}${wln ? ` · Listem'den ${wln} yeni` : ""}`);
+      toast(`${src}: ${(d.history || []).length} izleme kaydı geldi${half ? ` · ${half} yarım kalmış` : ""}${wln ? ` · listeden ${wln} yeni` : ""}`);
     }
 
     function buildFromNetflix(d) {
@@ -2277,19 +2283,46 @@
     // Yer imi (bookmarklet) kodu — netflix.com'da çalışır
     function netflixBookmarklet() {
       const code = `(async()=>{const O=${JSON.stringify(location.origin)},T=${JSON.stringify(location.origin + location.pathname)};
-if(!/(^|\\.)netflix\\.com$/.test(location.hostname)){alert("Bu düğmeyi netflix.com'da, profilini seçtikten sonra ana sayfada kullan.");return}
-const b=document.createElement("div");b.style.cssText="position:fixed;z-index:2147483647;left:50%;top:18px;transform:translateX(-50%);background:#e50914;color:#fff;font:600 15px system-ui;padding:12px 18px;border-radius:8px;box-shadow:0 8px 30px #000a";document.body.appendChild(b);const say=t=>b.textContent="Film Arşivim: "+t;
-try{say("İzlemeye Devam Et okunuyor…");
-const cw=[];document.querySelectorAll(".progress-completed").forEach(pc=>{const w=parseFloat(pc.style.width);const pb=pc.parentElement;const pct=isFinite(w)&&w>0?w:Math.round(pc.getBoundingClientRect().width/Math.max(1,pb.getBoundingClientRect().width)*100);let c=pc;for(let i=0;i<12&&c&&!c.querySelector("[aria-label]");i++)c=c.parentElement;const t=c&&c.querySelector("[aria-label]")&&c.querySelector("[aria-label]").getAttribute("aria-label");if(t&&pct>0)cw.push({title:t.trim(),pct})});
-const ml=new Set();const lh=[...document.querySelectorAll("h1,h2,h3")].find(x=>/^(Listem|My List)$/i.test(x.textContent.trim()));const ls=lh&&lh.closest("section");
-if(ls){say("Listem okunuyor…");const nx=[...ls.querySelectorAll("button")].find(x=>/Daha fazla|more/i.test(x.getAttribute("aria-label")||x.textContent));const g=()=>ls.querySelectorAll("[aria-label]").forEach(e=>{const t=e.getAttribute("aria-label");if(t&&!/göster|show/i.test(t))ml.add(t.trim())});g();let idle=0,k=0;while(nx&&k<200&&idle<4){const bf=ml.size;nx.click();k++;await new Promise(r=>setTimeout(r,1000));g();idle=ml.size===bf?idle+1:0;say("Listem okunuyor… "+ml.size+" (sekmeyi açık tut)")}}
-const h=[];let after=null;const guid=window.netflix&&netflix.reactContext&&netflix.reactContext.models.userInfo&&netflix.reactContext.models.userInfo.data.guid;
+const H=location.hostname,P=location.pathname,NF=/(^|\\.)netflix\\.com$/.test(H),PV=/(^|\\.)primevideo\\.com$/.test(H),HB=/(^|\\.)(hbomax|max)\\.com$/.test(H);
+if(!NF&&!PV&&!HB){alert("Bu düğmeyi netflix.com, primevideo.com ya da hbomax.com'da kullan.");return}
+const b=document.createElement("div");b.style.cssText="position:fixed;z-index:2147483647;left:50%;top:18px;transform:translateX(-50%);max-width:92vw;background:#e50914;color:#fff;font:600 15px system-ui;padding:12px 18px;border-radius:8px;box-shadow:0 8px 30px #000a";document.body.appendChild(b);const say=t=>b.textContent="Film Arşivim: "+t;const W=ms=>new Promise(r=>setTimeout(r,ms));
+const cl=t=>String(t||"").replace(/[\\u2066-\\u2069\\u200e\\u200f]/g,"").replace(/\\s*\\((4K|UHD|4K UHD|HD)[^)]*\\)\\s*$/i,"").trim();
+const SZ=/^(.*?)(?:\\s*[-–,:]\\s*|\\s+)((?:\\d+\\.\\s*)?(?:Sezon|Season|Series|Staffel|Temporada)(?:\\s*\\d+)?)$/i;
+const sp=t=>{t=cl(t);const m=t.match(SZ);return m&&m[1]?{show:m[1].trim(),season:m[2]}:{show:null,season:null,title:t}};
+let src="Netflix",h=[],cw=[];const ml=new Set();
+try{
+if(NF){say("İzlemeye Devam Et okunuyor…");
+document.querySelectorAll(".progress-completed").forEach(pc=>{const w=parseFloat(pc.style.width);const pb=pc.parentElement;const pct=isFinite(w)&&w>0?w:Math.round(pc.getBoundingClientRect().width/Math.max(1,pb.getBoundingClientRect().width)*100);let c=pc;for(let i=0;i<12&&c&&!c.querySelector("[aria-label]");i++)c=c.parentElement;const t=c&&c.querySelector("[aria-label]")&&c.querySelector("[aria-label]").getAttribute("aria-label");if(t&&pct>0)cw.push({title:t.trim(),pct})});
+const lh=[...document.querySelectorAll("h1,h2,h3")].find(x=>/^(Listem|My List)$/i.test(x.textContent.trim()));const ls=lh&&lh.closest("section");
+if(ls){say("Listem okunuyor…");const nx=[...ls.querySelectorAll("button")].find(x=>/Daha fazla|more/i.test(x.getAttribute("aria-label")||x.textContent));const g=()=>ls.querySelectorAll("[aria-label]").forEach(e=>{const t=e.getAttribute("aria-label");if(t&&!/göster|show/i.test(t))ml.add(t.trim())});g();let idle=0,k=0;while(nx&&k<200&&idle<4){const bf=ml.size;nx.click();k++;await W(1000);g();idle=ml.size===bf?idle+1:0;say("Listem okunuyor… "+ml.size+" (sekmeyi açık tut)")}}
+let after=null;const guid=window.netflix&&netflix.reactContext&&netflix.reactContext.models.userInfo&&netflix.reactContext.models.userInfo.data.guid;
 if(guid)for(let p=0;p<80;p++){say("Geçmiş okunuyor… "+h.length);let j;try{const r=await fetch("/graphql",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({operationName:"ViewingHistoryPaginated",variables:{profileGuid:guid,first:100,after},extensions:{persistedQuery:{id:"d17f5a15-6eff-464c-8099-1a1fe5a4d82c",version:102}}})});j=await r.json()}catch(e){break}
 const c=j&&j.data&&j.data.profile&&j.data.profile.viewingHistoryPaginated;if(!c||!c.edges||!c.edges.length)break;for(const e of c.edges){const n=e.node,v=n.video||{};h.push({t:n.lastWatchedTimeMs,title:v.title,season:v.parentSeason&&v.parentSeason.title||null,show:v.parentShow&&v.parentShow.title||null})}
-if(c.pageInfo&&c.pageInfo.hasNextPage===false)break;after=c.edges[c.edges.length-1].cursor}
-const msg={type:"filmarsivim-netflix",v:2,nonce:Date.now(),history:h,continueWatching:cw,myList:[...ml]};
-say("Hazır: "+h.length+" izleme, "+cw.length+" yarım, Listem "+ml.size+" ");const bt=document.createElement("button");bt.textContent="Film Arşivim'e gönder →";bt.style.cssText="margin-left:10px;background:#fff;color:#000;font:700 14px system-ui;padding:8px 14px;border:0;border-radius:6px;cursor:pointer";b.appendChild(bt);
-bt.onclick=()=>{const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin ver.");return}say("Gönderiliyor…");let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
+if(c.pageInfo&&c.pageInfo.hasNextPage===false)break;after=c.edges[c.edges.length-1].cursor}}
+else if(PV){src="Prime Video";
+if(/watch-?history/i.test(P)){const G=[];const fg=o=>{let out=null;const wk=x=>{if(out||!x||typeof x!=="object")return;if(Array.isArray(x)&&x[0]&&x[0].date&&x[0].titles){out=x;return}for(const k in x)wk(x[k])};wk(o);return out};
+const on=t=>{try{const g=fg(JSON.parse(t));if(g)G.push(...g)}catch(e){}};
+document.querySelectorAll('script[type="text/template"],script[type="application/json"]').forEach(x=>on(x.textContent));
+const of=window.fetch;window.fetch=async function(i){const r=await of.apply(this,arguments);try{const u=typeof i==="string"?i:i.url;if(/WatchHistory/i.test(u))on(await r.clone().text())}catch(e){}return r};
+const oo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){this.__u=u;return oo.apply(this,arguments)};const os=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){this.addEventListener("load",()=>{if(/WatchHistory/i.test(String(this.__u)))on(this.responseText)});return os.apply(this,arguments)};
+let idle=0,lh=0;for(let i=0;i<300&&idle<6;i++){window.scrollTo(0,document.body.scrollHeight);await W(900);const y=document.body.scrollHeight;idle=y===lh?idle+1:0;lh=y;say("İzleme geçmişi okunuyor… "+G.length+" gün (sekmeyi açık tut)")}
+const seen=new Set();for(const g of G)for(const t of g.titles||[]){const nm=t.title&&t.title.text;if(!nm)continue;const id=t.gti+"|"+t.time;if(seen.has(id))continue;seen.add(id);
+if(t.titleType==="movie")h.push({t:t.time,title:cl(nm),season:null,show:null});
+else if(t.titleType==="season"){const s2=sp(nm);const show=s2.show||cl(nm);const kids=t.children||[];if(!kids.length)h.push({t:t.time,title:"",season:s2.season,show});for(const c of kids)h.push({t:c.time||t.time,title:cl(c.title&&c.title.text),season:s2.season,show})}}}
+else if(/watchlist/i.test(P)){say("İzleme Listesi okunuyor…");let idle=0,lh=0;for(let i=0;i<120&&idle<4;i++){window.scrollTo(0,document.body.scrollHeight);await W(800);const y=document.body.scrollHeight;idle=y===lh?idle+1:0;lh=y}
+document.querySelectorAll('a[href*="/detail/"]').forEach(a=>{const t=cl(a.getAttribute("aria-label")||a.textContent);if(t){const s2=sp(t);ml.add(s2.show||t)}})}
+else{say("Prime Video'da önce İzleme Geçmişi sayfasında, sonra İzleme Listesi sayfasında bu yer imine bas. Şimdi geçmişe gidiyorum…");setTimeout(()=>location.href="/settings/watch-history",2500);return}}
+else{src="HBO Max";const rail=re=>{const x=[...document.querySelectorAll("h2,h3,[role=heading]")].find(y=>re.test(y.textContent.trim()));if(!x)return[];let s=x;while(s.parentElement&&s.parentElement.querySelectorAll("h2,h3,[role=heading]").length===1)s=s.parentElement;return[...s.querySelectorAll("a")]};
+const nm=a=>cl((a.getAttribute("aria-label")||"").split(/\\. (?=Satır \\d|Row \\d|\\d+\\/\\d+|Sınıf|Rated)/)[0]).replace(/\\s+(İzle|Watch|Devam Et|Continue)$/i,"").replace(/,\\s*(Diziye|Filme) Git$/i,"");
+if(/my-?stuff|my-?list/i.test(P)){say("Favorilerim okunuyor…");let idle=0,lh=0;for(let i=0;i<80&&idle<4;i++){window.scrollTo(0,document.body.scrollHeight);await W(800);const y=document.body.scrollHeight;idle=y===lh?idle+1:0;lh=y}
+document.querySelectorAll('a[href^="/show/"],a[href^="/movie/"],a[href^="/mini-series/"],a[href^="/feature/"]').forEach(a=>{const l=a.getAttribute("aria-label")||"";if(/Satır \\d|Row \\d/.test(l)){const t=nm(a);if(t)ml.add(t)}})}
+else{say("İzlemeye Devam Et aranıyor…");for(let i=0;i<10&&!rail(/^(İzlemeye Devam Et|Continue Watching)$/i).length;i++){window.scrollBy(0,900);await W(600)}
+rail(/^(İzlemeye Devam Et|Continue Watching)$/i).forEach(a=>{const t=nm(a);const pb=a.querySelector('[data-testid="progress-bar"]');let pct=0;if(pb){const f=pb.firstElementChild;const w=f&&parseFloat(f.style.width);pct=isFinite(w)&&w>0?w:Math.round((f?f.getBoundingClientRect().width:0)/Math.max(1,pb.getBoundingClientRect().width)*100)}
+const l=a.getAttribute("aria-label")||"";const hh=l.match(/(\\d+)\\s*saat/),mm=l.match(/(\\d+)\\s*dakika kaldı/);if(t&&(pct>0||hh||mm))cw.push({title:t,pct:pct||50,left:(hh?+hh[1]*60:0)+(mm?+mm[1]:0)||null})});
+rail(/^(Listem|My List|Favorilerim)$/i).forEach(a=>{const t=nm(a);if(t)ml.add(t)})}}
+const msg={type:"filmarsivim-netflix",v:3,src,nonce:Date.now(),history:h,continueWatching:cw,myList:[...ml]};
+say("Hazır ("+src+"): "+h.length+" izleme, "+cw.length+" yarım, liste "+ml.size+" ");const bt=document.createElement("button");bt.textContent="Film Arşivim'e gönder →";bt.style.cssText="margin-left:10px;background:#fff;color:#000;font:700 14px system-ui;padding:8px 14px;border:0;border-radius:6px;cursor:pointer";b.appendChild(bt);
+bt.onclick=()=>{const w=window.open(T+"#sync","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin ver.");return}say("Gönderiliyor…");let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
 addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓");setTimeout(()=>b.remove(),4000)}})}}catch(e){say("Hata: "+e.message)}})()`;
       return "javascript:" + encodeURIComponent(code.replace(/\n/g, ""));
     }
@@ -2445,7 +2478,7 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       }));
       let added = 0, updated = 0, listed = 0, errMsg = "";
       if (wlFresh.length) {
-        const { data, error } = await api.insertMany(wlFresh.map((i) => ({ title: i.title.slice(0, 200), watchlist: true, platform: "Netflix" })));
+        const { data, error } = await api.insertMany(wlFresh.map((i) => ({ title: i.title.slice(0, 200), watchlist: true, platform })));
         if (data?.length) { movies = [...data, ...movies]; listed = data.length; }
         if (error) { console.error(error); errMsg = error.message; }
       }
