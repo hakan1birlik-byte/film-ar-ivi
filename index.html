@@ -1755,7 +1755,8 @@
         it.exists = !!t;
         // Arşivde olan dizi daha yeni bir bölümle görünüyorsa ilerlemesini güncelle
         it.update = !!(t && it.series && it.date && (!t.watched_date || it.date > t.watched_date))
-          || !!(t && it.first && (!t.started_date || it.first < t.started_date));   // başlama tarihini tamamla
+          || !!(t && it.first && (!t.started_date || it.first < t.started_date))   // başlama tarihini tamamla
+          || !!(t && it.series && it.ep && !hasEp(t) && (it.ep.season != null || it.ep.episode != null));   // eksik bölüm bilgisini tamamla
       }
       return [...map.values()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     }
@@ -1924,6 +1925,7 @@
       for (const i of chosen.filter((x) => x.update)) {
         const t = i.target, patch = {};
         if (i.series && i.date && (!t.watched_date || i.date > t.watched_date)) Object.assign(patch, { watched_date: i.date, ...epFields(i) });
+        else if (i.series && i.ep && !hasEp(t)) Object.assign(patch, epFields(i));
         if (i.first && (!t.started_date || i.first < t.started_date)) patch.started_date = i.first;
         if (!i.series && !t.finished_date && (t.watched_date || i.date)) patch.finished_date = t.watched_date || i.date;
         if (!i.target.platform && platform) patch.platform = platform;
