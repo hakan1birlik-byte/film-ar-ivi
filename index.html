@@ -144,6 +144,18 @@
       <div id="platformChips" class="no-scrollbar flex gap-1.5 overflow-x-auto mt-3 -mx-1 px-1 pb-1"></div>
     </section>
 
+    <!-- Bu tarayıcıdaki demo kayıtlarını buluta taşıma -->
+    <div id="migrateBanner" class="hidden mx-4 sm:mx-8 lg:mx-12 mt-5 rounded-md border border-brand/50 bg-brand/10 p-4 text-sm flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="flex-1">
+        <p class="font-semibold text-white">Bu tarayıcıda kayıtların var</p>
+        <p id="migrateText" class="text-zinc-300"></p>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <button id="migrateSkip" class="h-11 px-4 rounded-md bg-white/10 hover:bg-white/20 font-semibold">Şimdi değil</button>
+        <button id="migrateGo" class="h-11 px-5 rounded-md bg-brand hover:bg-brand-hover font-bold disabled:opacity-60">Buluta aktar</button>
+      </div>
+    </div>
+
     <!-- Sıralar / sonuçlar -->
     <div id="content"></div>
 
@@ -287,6 +299,17 @@
             CSV dosyası seç
             <input id="importFile" type="file" accept=".csv,text/csv" class="hidden" />
           </label>
+
+          <div class="pt-4 mt-2 border-t border-zinc-700">
+            <p class="font-semibold text-white">Trakt'tan güncelle</p>
+            <p class="text-xs text-zinc-500 mt-1">Netflix, HBO Max, Prime Video, Disney+… Trakt hesabına bağlıysa izlediklerin ve dizilerde kaldığın bölüm buradan gelir. Trakt profilin herkese açık olmalı.</p>
+            <div class="flex gap-2 mt-2">
+              <input id="traktUser" type="text" autocomplete="off" autocapitalize="off" placeholder="Trakt kullanıcı adın"
+                class="flex-1 min-w-0 h-11 px-3 rounded bg-ink-600 border border-transparent focus:border-white outline-none text-base" />
+              <button type="button" id="traktGo" class="h-11 px-5 rounded bg-white text-black hover:bg-white/80 font-bold disabled:opacity-60">Getir</button>
+            </div>
+            <p id="traktMsg" class="text-xs mt-2 text-zinc-400"></p>
+          </div>
         </div>
 
         <div id="importPreview" class="hidden flex-1 min-h-0 flex flex-col">
@@ -340,6 +363,8 @@
     const TMDB_API_KEY      = "c37688220b1e33e5c534056eff2e75d7";
     // Elle yüklenen görsellerin saklanacağı Supabase Storage klasörü (bucket)
     const STORAGE_BUCKET    = "posters";
+    // İsteğe bağlı: trakt.tv uygulama "Client ID" (Netflix, HBO Max, Prime Video… geçmişini Trakt üzerinden almak için)
+    const TRAKT_CLIENT_ID   = "";
     /* ================================================================ */
 
     const GENRES = [
@@ -786,6 +811,36 @@
       onSession(data.session);
     }
 
+    // Demo modunda bu tarayıcıya kaydedilmiş, örnek olmayan kayıtlar
+    function localRecords() {
+      try {
+        const v = JSON.parse(localStorage.getItem(LS_KEY));
+        return Array.isArray(v) ? v.filter((m) => !(typeof m.id === "number" && m.id <= 11)) : [];
+      } catch { return []; }
+    }
+    function checkMigrate() {
+      let done = false;
+      try { done = !!localStorage.getItem(LS_KEY + "-cloud-" + (session?.user?.id || "")); } catch {}
+      const recs = DEMO || done ? [] : localRecords();
+      $("migrateBanner").classList.toggle("hidden", !recs.length);
+      if (recs.length) $("migrateText").textContent = `Hesabını kullanmadan önce bu tarayıcıya eklediğin ${recs.length} kayıt duruyor. Buluta aktarırsan telefonda ve diğer cihazlarda da görünür.`;
+    }
+    async function doMigrate() {
+      const recs = localRecords();
+      const have = new Set(movies.map((m) => loose(m.title)));
+      const FIELDS = ["title", "genre", "rating", "watched_date", "notes", "poster_url", "platform", "season", "episode", "episode_title"];
+      const payload = recs.filter((m) => m.title && !have.has(loose(m.title)))
+        .map((m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] ?? null])));
+      const btn = $("migrateGo"); btn.disabled = true; btn.textContent = "Aktarılıyor…";
+      const { data, error } = payload.length ? await api.insertMany(payload) : { data: [], error: null };
+      btn.disabled = false; btn.textContent = "Buluta aktar";
+      if (data?.length) { movies = [...data, ...movies]; render(); }
+      if (error) { console.error(error); toast("Aktarım yarıda kaldı: " + error.message + " · Tekrar deneyebilirsin, aktarılanlar iki kez eklenmez.", "err"); return; }
+      try { localStorage.setItem(LS_KEY + "-cloud-" + session.user.id, "1"); } catch {}
+      checkMigrate();
+      toast(`${data.length} kayıt buluta aktarıldı`);
+    }
+
     async function loadMovies() {
       loading = true; render();
       const { data, error } = await api.list();
@@ -793,6 +848,7 @@
       if (error) { console.error(error); toast("Filmler yüklenemedi: " + error.message, "err"); movies = []; }
       else movies = data || [];
       render();
+      if (!error) checkMigrate();
       fillPosters();
     }
 
@@ -1414,6 +1470,8 @@
 
     function openImport() {
       $("importFile").value = "";
+      try { $("traktUser").value = localStorage.getItem("film-arsivi-trakt-user") || ""; } catch {}
+      $("traktMsg").textContent = TRAKT_CLIENT_ID ? "" : "Trakt bağlantısı henüz ayarlanmadı.";
       $("importIntro").classList.remove("hidden");
       $("importPreview").classList.add("hidden");
       openModal("importModal");
@@ -1423,13 +1481,100 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const text = await file.text();
-      importItems = buildImport(text).map((i) => ({ ...i, checked: canPick(i) }));
-      if (!importItems.length) { toast("Dosyada başlık bulunamadı.", "err"); return; }
+      const items = buildImport(text);
+      if (!items.length) { toast("Dosyada başlık bulunamadı.", "err"); return; }
+      showImportPreview(items, "Netflix");
+    }
+
+    function showImportPreview(items, platform) {
+      importItems = items.map((i) => ({ ...i, checked: canPick(i) }));
       $("importPlatform").innerHTML = Object.keys(PLATFORMS).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("") + `<option value="">Platform yok</option>`;
-      $("importPlatform").value = "Netflix";
+      $("importPlatform").value = platform;
       $("importIntro").classList.add("hidden");
       $("importPreview").classList.remove("hidden");
       renderImport();
+    }
+
+    // ---------- Trakt ----------
+    async function traktHistory(user, onProgress) {
+      const out = [];
+      for (let page = 1; page <= 40; page++) {
+        const r = await fetch(`https://api.trakt.tv/users/${encodeURIComponent(user)}/history?page=${page}&limit=100`, {
+          headers: { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": TRAKT_CLIENT_ID },
+        });
+        if (r.status === 401 || r.status === 403) throw new Error("Trakt profilin gizli görünüyor. Trakt → Settings → Privacy bölümünden profilini herkese açık yap.");
+        if (r.status === 404) throw new Error("Bu kullanıcı adıyla bir Trakt hesabı bulunamadı.");
+        if (!r.ok) throw new Error(`Trakt yanıt vermedi (${r.status}).`);
+        const list = await r.json();
+        out.push(...list);
+        onProgress?.(out.length);
+        const pc = Number(r.headers.get("x-pagination-page-count"));
+        if (!list.length || list.length < 100 || (pc && page >= pc)) break;
+      }
+      return out;
+    }
+
+    async function pool(items, n, fn) {
+      let i = 0;
+      await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
+    }
+
+    async function fromTrakt() {
+      const user = $("traktUser").value.trim();
+      const msg = (t, err) => { $("traktMsg").textContent = t; $("traktMsg").className = `text-xs mt-2 ${err ? "text-[#e87c03]" : "text-zinc-400"}`; };
+      if (!TRAKT_CLIENT_ID) return msg("Trakt bağlantısı henüz ayarlanmadı: kodun başındaki TRAKT_CLIENT_ID alanı boş.", true);
+      if (!user) return msg("Önce Trakt kullanıcı adını yaz.", true);
+      try { localStorage.setItem("film-arsivi-trakt-user", user); } catch {}
+      const btn = $("traktGo"); btn.disabled = true;
+      try {
+        msg("Trakt geçmişin alınıyor…");
+        const hist = await traktHistory(user, (n) => msg(`Trakt geçmişin alınıyor… ${n} kayıt`));
+        if (!hist.length) return msg("Trakt geçmişin boş görünüyor.", true);
+
+        // Dizileri tek kayıtta topla; geçmiş en yeniden eskiye sıralı
+        const groups = new Map();
+        for (const h of hist) {
+          const isEp = h.type === "episode";
+          const obj = isEp ? h.show : h.movie;
+          if (!obj) continue;
+          const key = (isEp ? "tv:" : "mv:") + (obj.ids?.trakt ?? obj.title);
+          const date = h.watched_at ? h.watched_at.slice(0, 10) : null;
+          let g = groups.get(key);
+          if (!g) { g = { series: isEp, en: obj.title, tmdb: obj.ids?.tmdb, date: null, count: 0, ep: null }; groups.set(key, g); }
+          g.count++;
+          if (date && (!g.date || date > g.date)) {
+            g.date = date;
+            if (isEp && h.episode) g.ep = { season: h.episode.season ?? null, episode: h.episode.number ?? null, episode_title: h.episode.title || null };
+          }
+        }
+
+        // Türkçe adları TMDB'den al (arşivdeki kayıtlarla eşleşsin diye)
+        const list = [...groups.values()];
+        if (TMDB_API_KEY) {
+          let done = 0;
+          await pool(list.filter((g) => g.tmdb), 6, async (g) => {
+            try {
+              const j = await (await fetch(`https://api.themoviedb.org/3/${g.series ? "tv" : "movie"}/${g.tmdb}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=tr-TR`)).json();
+              g.tr = (g.series ? j.name : j.title) || null;
+            } catch {}
+            msg(`Türkçe adlar bulunuyor… ${++done}/${list.length}`);
+          });
+        }
+
+        const existing = new Map(movies.map((m) => [loose(m.title), m]));
+        const items = list.map((g) => {
+          const target = existing.get(loose(g.tr || "")) || existing.get(loose(g.en)) || null;
+          return {
+            title: g.tr || g.en, series: g.series, date: g.date, count: g.count, ep: g.ep, target, exists: !!target,
+            update: !!(target && g.series && g.date && (!target.watched_date || g.date > target.watched_date)),
+          };
+        }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+        msg("");
+        showImportPreview(items, "");
+      } catch (e) {
+        console.error(e);
+        msg(e.message || "Trakt'a bağlanılamadı.", true);
+      } finally { btn.disabled = false; }
     }
 
     async function doImport() {
@@ -1578,6 +1723,10 @@
     $("importFile").addEventListener("change", onImportFile);
     $("importBack").addEventListener("click", openImport);
     $("importGo").addEventListener("click", doImport);
+    $("traktGo").addEventListener("click", fromTrakt);
+    $("migrateGo").addEventListener("click", doMigrate);
+    $("migrateSkip").addEventListener("click", () => $("migrateBanner").classList.add("hidden"));
+    $("traktUser").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fromTrakt(); } });
     $("importAll").addEventListener("change", (e) => { importItems.forEach((i) => { if (canPick(i)) i.checked = e.target.checked; }); renderImport(); });
     $("importList").addEventListener("change", (e) => { const i = e.target.dataset?.i; if (i == null) return; importItems[i].checked = e.target.checked; renderImport(); });
 
