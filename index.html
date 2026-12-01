@@ -1134,7 +1134,7 @@
     function tickClock() {
       const d = new Date();
       $("clockTime").innerHTML = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }).replace(":", `<span class="${d.getSeconds() % 2 ? "opacity-30" : ""}">:</span>`);
-      $("clockDate").textContent = d.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      $("clockDate").textContent = `${d.toLocaleDateString("tr-TR", { weekday: "long" })}, ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}`;
     }
     tickClock(); setInterval(tickClock, 1000);
 
