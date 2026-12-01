@@ -2066,13 +2066,13 @@
 if(!/(^|\\.)netflix\\.com$/.test(location.hostname)){alert("Bu düğmeyi netflix.com'da, profilini seçtikten sonra ana sayfada kullan.");return}
 const b=document.createElement("div");b.style.cssText="position:fixed;z-index:2147483647;left:50%;top:18px;transform:translateX(-50%);background:#e50914;color:#fff;font:600 15px system-ui;padding:12px 18px;border-radius:8px;box-shadow:0 8px 30px #000a";document.body.appendChild(b);const say=t=>b.textContent="Film Arşivim: "+t;
 try{say("İzlemeye Devam Et okunuyor…");
-for(let i=0;i<6;i++){window.scrollBy(0,600);await new Promise(r=>setTimeout(r,300))}window.scrollTo(0,0);
 const cw=[];document.querySelectorAll(".progress-completed").forEach(pc=>{const w=parseFloat(pc.style.width);const pb=pc.parentElement;const pct=isFinite(w)&&w>0?w:Math.round(pc.getBoundingClientRect().width/Math.max(1,pb.getBoundingClientRect().width)*100);let c=pc;for(let i=0;i<12&&c&&!c.querySelector("[aria-label]");i++)c=c.parentElement;const t=c&&c.querySelector("[aria-label]")&&c.querySelector("[aria-label]").getAttribute("aria-label");if(t&&pct>0)cw.push({title:t.trim(),pct})});
+const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin verip tekrar tıkla.");return}
 const h=[];let after=null;const guid=window.netflix&&netflix.reactContext&&netflix.reactContext.models.userInfo&&netflix.reactContext.models.userInfo.data.guid;
 if(guid)for(let p=0;p<80;p++){say("Geçmiş okunuyor… "+h.length);let j;try{const r=await fetch("/graphql",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({operationName:"ViewingHistoryPaginated",variables:{profileGuid:guid,first:100,after},extensions:{persistedQuery:{id:"d17f5a15-6eff-464c-8099-1a1fe5a4d82c",version:102}}})});j=await r.json()}catch(e){break}
 const c=j&&j.data&&j.data.profile&&j.data.profile.viewingHistoryPaginated;if(!c||!c.edges||!c.edges.length)break;for(const e of c.edges){const n=e.node,v=n.video||{};h.push({t:n.lastWatchedTimeMs,title:v.title,season:v.parentSeason&&v.parentSeason.title||null,show:v.parentShow&&v.parentShow.title||null})}
 if(c.pageInfo&&c.pageInfo.hasNextPage===false)break;after=c.edges[c.edges.length-1].cursor}
-say("Film Arşivim açılıyor…");const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; izin verip tekrar tıkla.");return}
+say("Film Arşivim'e gönderiliyor…");
 const msg={type:"filmarsivim-netflix",v:1,nonce:Date.now(),history:h,continueWatching:cw};let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
 addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓ "+h.length+" kayıt, "+cw.length+" yarım");setTimeout(()=>b.remove(),5000)}})}catch(e){say("Hata: "+e.message)}})()`;
       return "javascript:" + encodeURIComponent(code.replace(/\n/g, ""));
