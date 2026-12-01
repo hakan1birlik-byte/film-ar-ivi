@@ -1914,11 +1914,23 @@
       if (di === -1) di = rows[0].length > 1 ? 1 : -1;
 
       const existing = new Map(movies.map((m) => [loose(m.title), m]));
+      // "Dizi: Bölüm adı" biçimi: aynı başlık birden çok satırda geçiyorsa bu bir dizidir
+      const heads = new Map();
+      for (const r of rows.slice(hasHeader ? 1 : 0)) {
+        const parts = String(r[ti] || "").trim().split(": ");
+        if (parts.length === 2) { const k = loose(parts[0]); heads.set(k, (heads.get(k) || 0) + 1); }
+      }
       const map = new Map();
       for (const r of rows.slice(hasHeader ? 1 : 0)) {
         const raw = (r[ti] || "").trim();
         if (!raw) continue;
-        const { name, series, ep } = splitTitle(raw);
+        let { name, series, ep } = splitTitle(raw);
+        if (!series) {
+          const parts = raw.split(": ");
+          const hk = loose(parts[0]);
+          const ex = existing.get(hk);
+          if (parts.length === 2 && ((heads.get(hk) || 0) >= 2 || (ex && ex.genre === "Dizi"))) { name = parts[0].trim(); series = true; ep = parseEp([parts[1]]); }
+        }
         const key = loose(name);
         if (!key) continue;
         const date = di >= 0 ? parseDate(r[di]) : null;
