@@ -67,8 +67,16 @@
     <div class="px-3 sm:px-8 lg:px-12 h-16 sm:h-[68px] flex items-center gap-2 sm:gap-3">
       <a href="#" class="flex flex-col select-none">
         <span class="font-display text-[24px] sm:text-[36px] leading-none tracking-wide text-brand">FİLM ARŞİVİM</span>
-        <span class="mt-0.5 text-[10px] sm:text-xs font-semibold tracking-[.12em] text-zinc-300">Hakan BİRLİK</span>
+        <span id="ownerName" title="Adını değiştirmek için dokun" class="mt-0.5 max-w-[150px] sm:max-w-[260px] truncate text-[10px] sm:text-xs font-semibold tracking-[.12em] text-zinc-300 hover:text-white"></span>
       </a>
+      <!-- Tarih ve saat -->
+      <div id="clockBar" aria-live="off" class="hidden sm:flex items-center gap-2.5 ml-2 lg:ml-5 pl-3 lg:pl-5 border-l border-white/15 select-none">
+        <svg class="w-4 h-4 text-brand shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <div class="leading-tight">
+          <div id="clockTime" class="font-display text-[20px] lg:text-[24px] tracking-wider text-white tabular-nums">--:--</div>
+          <div id="clockDate" class="text-[10px] lg:text-[11px] font-semibold uppercase tracking-[.14em] text-zinc-400 whitespace-nowrap"></div>
+        </div>
+      </div>
       <div class="ml-auto flex items-center gap-0.5 sm:gap-2">
         <button id="importBtn" data-import style="display:none" title="İzleme geçmişini içe aktar" aria-label="İçe aktar"
           class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
@@ -117,6 +125,8 @@
       </div>
 
       <div class="space-y-4 mt-6">
+        <input id="aName" type="text" autocomplete="name" placeholder="Ad Soyad" aria-label="Ad Soyad" maxlength="60"
+          class="hidden w-full h-14 px-4 rounded bg-ink-600/80 border border-zinc-600 focus:border-white outline-none text-base placeholder:text-zinc-400" />
         <input id="aEmail" type="email" autocomplete="email" inputmode="email" placeholder="E-posta adresi" aria-label="E-posta"
           class="w-full h-14 px-4 rounded bg-ink-600/80 border border-zinc-600 focus:border-white outline-none text-base placeholder:text-zinc-400" />
         <input id="aPass" type="password" autocomplete="current-password" placeholder="Şifre (en az 6 karakter)" aria-label="Şifre"
@@ -145,7 +155,7 @@
       <div class="flex flex-col md:flex-row md:items-center gap-3">
         <div class="relative flex-1 md:max-w-md">
           <svg class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="search" type="search" placeholder="Başlık ara…" autocomplete="off" aria-label="Film adına göre ara"
+          <input id="search" type="search" placeholder="Film/dizi ara…" autocomplete="off" aria-label="Film ya da dizi ara"
             class="w-full h-11 pl-11 pr-4 rounded-md bg-black/70 border border-zinc-600 focus:border-white outline-none placeholder:text-zinc-500 text-base" />
         </div>
         <div class="grid grid-cols-2 md:flex gap-2">
@@ -1093,7 +1103,40 @@
       $("userBox").classList.toggle("hidden", !(show && !DEMO));
       $("userBox").classList.toggle("flex", show && !DEMO);
       $("userEmail").textContent = session?.user?.email ?? "";
+      showOwner();
     }
+
+    // Logonun altındaki ad: kayıt olurken girilen "Ad Soyad"
+    const ownerName = () => {
+      const md = session?.user?.user_metadata || {};
+      const n = (md.full_name || md.name || "").trim();
+      if (n) return n;
+      if (DEMO) return "Hakan BİRLİK";
+      const e = session?.user?.email || "";
+      return e ? e.split("@")[0] : "";
+    };
+    function showOwner() { $("ownerName").textContent = ownerName(); }
+    async function editOwnerName(e) {
+      e.preventDefault(); e.stopPropagation();
+      if (DEMO || !session) return;
+      const cur = session.user.user_metadata?.full_name || "";
+      const n = prompt("Logonun altında görünecek ad soyad:", cur || ownerName());
+      if (n == null) return;
+      const v = n.trim().replace(/\s+/g, " ").slice(0, 60);
+      if (!v) return toast("Ad boş olamaz.", "err");
+      const { data, error } = await db.auth.updateUser({ data: { full_name: v } });
+      if (error) return toast("Kaydedilemedi: " + authErrTR(error.message), "err");
+      if (data?.user) session = { ...session, user: data.user };
+      showOwner(); toast("Adın güncellendi");
+    }
+
+    // Tarih ve saat çubuğu
+    function tickClock() {
+      const d = new Date();
+      $("clockTime").innerHTML = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }).replace(":", `<span class="${d.getSeconds() % 2 ? "opacity-30" : ""}">:</span>`);
+      $("clockDate").textContent = d.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+    tickClock(); setInterval(tickClock, 1000);
 
     // ---------- Kimlik doğrulama (Supabase Auth) ----------
     const authErrTR = (msg = "") => {
@@ -1115,6 +1158,7 @@
       $("authBtn").textContent = signup ? "Kayıt Ol" : "Oturum Aç";
       $("aPass").autocomplete = signup ? "new-password" : "current-password";
       $("forgotBtn").classList.toggle("hidden", signup);
+      $("aName").classList.toggle("hidden", !signup);
       document.querySelectorAll(".auth-tab").forEach((b) => {
         const on = b.dataset.mode === mode;
         b.className = `auth-tab h-10 rounded text-sm font-semibold transition ${on ? "bg-zinc-600 text-white" : "text-zinc-400 hover:text-zinc-200"}`;
@@ -1156,12 +1200,14 @@
       } catch {}
       if (!email || !password) return authMsg("E-posta ve şifre gerekli.");
       if (password.length < 6) return authMsg("Şifre en az 6 karakter olmalı.");
+      const fullName = $("aName").value.trim().replace(/\s+/g, " ").slice(0, 60);
+      if (authMode === "signup" && fullName.split(" ").length < 2) return authMsg("Adını ve soyadını yaz.");
 
       const btn = $("authBtn"), label = btn.textContent;
       btn.disabled = true; btn.textContent = "Lütfen bekle…"; authMsg();
       try {
         if (authMode === "signup") {
-          const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0] } });
+          const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0], data: { full_name: fullName } } });
           if (error) return authMsg(authErrTR(error.message));
           if (!data.session) {
             setAuthMode("login");
@@ -1185,7 +1231,7 @@
     function onSession(newSession) {
       const prevUser = session?.user?.id, nextUser = newSession?.user?.id;
       session = newSession;
-      if (prevUser === nextUser && prevUser) return;   // yalnızca token yenilendi
+      if (prevUser === nextUser && prevUser) { showOwner(); return; }   // yalnızca token yenilendi / bilgiler güncellendi
       if (session) { showApp(true); loadMovies(); checkAdmin(); }
       else { movies = []; isAdmin = false; $("adminBtn").style.display = "none"; showApp(false); setAuthMode("login"); prefillLogin(); }
     }
@@ -2625,6 +2671,7 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
 
     $("authForm").addEventListener("submit", submitAuth);
     $("forgotBtn").addEventListener("click", forgotPassword);
+    $("ownerName").addEventListener("click", editOwnerName);
     document.querySelectorAll(".auth-tab").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.mode)));
     $("logoutBtn").addEventListener("click", async () => { await db.auth.signOut(); toast("Çıkış yapıldı"); });
     $("resetDemo").addEventListener("click", () => { local.reset(); posterTried.clear(); loadMovies(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("Örnek veriler yüklendi"); });
