@@ -82,7 +82,7 @@
       </div>
       <div class="ml-auto flex items-center gap-0.5 sm:gap-2">
         <button id="importBtn" data-import style="display:none" title="İzleme geçmişini içe aktar" aria-label="İçe aktar"
-          class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          class="app-only h-10 sm:h-11 px-1.5 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <span class="hidden md:inline">İçe aktar</span>
         </button>
@@ -92,22 +92,22 @@
           <span class="hidden sm:inline">Film Ekle</span>
         </button>
         <button data-watch style="display:none" title="İzleyeceklerim" aria-label="İzleyeceklerim"
-          class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          class="app-only relative h-10 sm:h-11 px-1.5 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-          <span class="hidden lg:inline">İzleyeceklerim</span><span id="wlCount" class="hidden min-w-5 h-5 px-1 rounded-full bg-brand text-[11px] font-bold grid place-items-center"></span>
+          <span class="hidden lg:inline">İzleyeceklerim</span><span id="wlCount" class="hidden absolute top-0 right-0 lg:static min-w-4 h-4 lg:min-w-5 lg:h-5 px-1 rounded-full bg-brand text-[9px] lg:text-[11px] font-bold grid place-items-center"></span>
         </button>
         <button data-stats style="display:none" title="İstatistiklerim" aria-label="İstatistiklerim"
-          class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          class="app-only h-10 sm:h-11 px-1.5 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
           <span class="hidden lg:inline">İstatistik</span>
         </button>
         <button id="adminBtn" style="display:none" title="Yönetim paneli" aria-label="Yönetim paneli"
-          class="h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          class="h-10 sm:h-11 px-1.5 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
           <span class="hidden md:inline">Yönetim</span>
         </button>
         <div id="userBox" class="hidden items-center gap-2">
-          <span id="userEmail" class="hidden lg:block max-w-[180px] truncate text-sm text-zinc-300"></span>
+          <span id="userEmail" class="hidden xl:block max-w-[180px] truncate text-sm text-zinc-300"></span>
           <button id="logoutBtn" aria-label="Çıkış yap" title="Çıkış yap" class="w-10 h-10 sm:w-11 sm:h-11 rounded-md bg-gradient-to-br from-sky-500 to-indigo-600 grid place-items-center hover:ring-2 hover:ring-white/70">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg>
           </button>
