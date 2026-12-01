@@ -16,7 +16,14 @@ create table if not exists public.movies (
   episode smallint,
   episode_title text,
   started_date date,
-  finished_date date
+  finished_date date,
+  progress_pct smallint check (progress_pct between 0 and 100),
+  runtime_min smallint,
+  tmdb_id integer,
+  year smallint,
+  overview text,
+  tmdb_rating numeric(3,1),
+  tmdb_genres text
 );
 
 -- Tablo önceden user_id olmadan oluşturulduysa:
@@ -34,6 +41,15 @@ alter table public.movies add column if not exists episode_title text;
 -- Başlama / bitiş tarihi (sonradan eklendi)
 alter table public.movies add column if not exists started_date date;
 alter table public.movies add column if not exists finished_date date;
+
+-- İzleme ilerlemesi ve TMDB künyesi (sonradan eklendi)
+alter table public.movies add column if not exists progress_pct smallint check (progress_pct between 0 and 100);
+alter table public.movies add column if not exists runtime_min smallint;
+alter table public.movies add column if not exists tmdb_id integer;
+alter table public.movies add column if not exists year smallint;
+alter table public.movies add column if not exists overview text;
+alter table public.movies add column if not exists tmdb_rating numeric(3,1);
+alter table public.movies add column if not exists tmdb_genres text;
 
 create index if not exists movies_user_id_idx on public.movies(user_id);
 
