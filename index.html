@@ -1713,7 +1713,8 @@
         if (/^(limited series|sınırlı dizi|mini ?dizi)$/i.test(p)) continue;
         title.push(p);
       }
-      return { season, episode, episode_title: title.join(": ") || null };
+      const t = title.join(": ").replace(/^["“”'«]+|["“”'»]+$/g, "").trim();
+      return { season, episode, episode_title: t || null };
     }
 
     function splitTitle(t) {
@@ -1895,11 +1896,45 @@
       } finally { btn.disabled = false; }
     }
 
+    // Netflix dosyasında bölüm numarası yok; bölüm adını TMDB'deki sezon listesinde arayıp numarayı bul
+    const tvIdCache = {}, seasonCache = {};
+    async function resolveEpisodeNumbers(items, onProgress) {
+      if (!TMDB_API_KEY) return;
+      const k = encodeURIComponent(TMDB_API_KEY);
+      const todo = items.filter((i) => i.series && i.ep && i.ep.season != null && i.ep.episode == null && i.ep.episode_title);
+      let done = 0;
+      await pool(todo, 4, async (i) => {
+        try {
+          const key = loose(i.title);
+          if (!(key in tvIdCache)) {
+            const sj = await (await fetch(`https://api.themoviedb.org/3/search/tv?api_key=${k}&language=tr-TR&query=${encodeURIComponent(i.title)}`)).json();
+            tvIdCache[key] = sj.results?.[0]?.id ?? null;
+          }
+          const id = tvIdCache[key];
+          if (id) {
+            const sk = `${id}:${i.ep.season}`;
+            if (!seasonCache[sk]) {
+              const [tr, en] = await Promise.all(["tr-TR", "en-US"].map(async (lang) =>
+                (await (await fetch(`https://api.themoviedb.org/3/tv/${id}/season/${i.ep.season}?api_key=${k}&language=${lang}`)).json()).episodes || []));
+              seasonCache[sk] = [...tr, ...en];
+            }
+            const want = loose(i.ep.episode_title);
+            const hit = seasonCache[sk].find((e) => loose(e.name) === want)
+              || seasonCache[sk].find((e) => want.length > 5 && (loose(e.name).includes(want) || want.includes(loose(e.name))));
+            if (hit) i.ep.episode = hit.episode_number;
+          }
+        } catch {}
+        onProgress?.(++done, todo.length);
+      });
+    }
+
     async function doImport() {
       const chosen = importItems.filter((i) => i.checked && canPick(i));
       if (!chosen.length) return;
       const platform = $("importPlatform").value || null;
-      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Aktarılıyor…";
+      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Bölümler eşleştiriliyor…";
+      await resolveEpisodeNumbers(chosen, (n, t) => { btn.textContent = `Bölümler eşleştiriliyor… ${n}/${t}`; });
+      btn.textContent = "Aktarılıyor…";
       const epFields = (i) => i.series && i.ep ? { season: i.ep.season, episode: i.ep.episode, episode_title: i.ep.episode_title } : {};
 
       // 1) Yeni kayıtlar
