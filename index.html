@@ -1636,7 +1636,8 @@
       const plats = count(all, (m) => [m.platform]);
       const genres = count(all, (m) => (m.tmdb_genres ? m.tmdb_genres.split(",").map((x) => x.trim()) : [isSeries(m) ? null : m.genre]));
       const months = [];
-      for (let i = 11; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(d.toISOString().slice(0, 7)); }
+      const now = new Date();
+      for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); }
       const perMonth = months.map((mo) => all.filter((m) => (m.watched_date || "").startsWith(mo)).length);
       const maxM = Math.max(1, ...perMonth);
       const bars = (list, color) => { const max = Math.max(1, ...list.map((x) => x[1])); return list.slice(0, 8).map(([k, n]) => `
@@ -1654,7 +1655,7 @@
         </div>
         <h3 class="mt-7 mb-3 font-bold">Son 12 ay</h3>
         <div class="flex items-end gap-1 sm:gap-1.5 h-36">
-          ${perMonth.map((n, i) => `<div class="flex-1 flex flex-col items-center justify-end h-full gap-1"><span class="text-[10px] text-zinc-400 tabular-nums">${n || ""}</span><div class="w-full rounded-t bg-brand/80" style="height:${(n / maxM) * 100}%;min-height:${n ? 3 : 0}px"></div><span class="text-[10px] text-zinc-500">${new Date(months[i] + "-01").toLocaleDateString("tr-TR", { month: "short" })}</span></div>`).join("")}
+          ${perMonth.map((n, i) => `<div class="flex-1 flex flex-col items-center justify-end h-full gap-1"><span class="text-[10px] text-zinc-400 tabular-nums">${n || ""}</span><div class="w-full rounded-t bg-brand/80" style="height:${(n / maxM) * 100}%;min-height:${n ? 3 : 0}px"></div><span class="text-[10px] text-zinc-500">${new Date(Number(months[i].slice(0, 4)), Number(months[i].slice(5)) - 1, 1).toLocaleDateString("tr-TR", { month: "short" })}</span></div>`).join("")}
         </div>
         <div class="grid sm:grid-cols-2 gap-x-8 gap-y-6 mt-7">
           <div><h3 class="mb-3 font-bold">Platformlar</h3><div class="space-y-2">${bars(plats, platColor) || `<p class="text-sm text-zinc-500">Henüz yok</p>`}</div></div>
