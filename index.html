@@ -80,6 +80,11 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           <span class="hidden sm:inline">Film Ekle</span>
         </button>
+        <button id="adminBtn" style="display:none" title="Yönetim paneli" aria-label="Yönetim paneli"
+          class="h-10 sm:h-11 px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span class="hidden md:inline">Yönetim</span>
+        </button>
         <div id="userBox" class="hidden items-center gap-2">
           <span id="userEmail" class="hidden lg:block max-w-[180px] truncate text-sm text-zinc-300"></span>
           <button id="logoutBtn" aria-label="Çıkış yap" title="Çıkış yap" class="w-10 h-10 sm:w-11 sm:h-11 rounded-md bg-gradient-to-br from-sky-500 to-indigo-600 grid place-items-center hover:ring-2 hover:ring-white/70">
@@ -331,6 +336,28 @@
     </div>
   </div>
 
+  <!-- YÖNETİM PANELİ -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50">
+    <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
+    <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
+      <div class="panel-enter pointer-events-auto w-full sm:max-w-4xl h-[92vh] sm:h-[86vh] flex flex-col bg-ink-800 rounded-t-2xl sm:rounded-lg shadow-2xl sheet-pad">
+        <div class="flex items-center gap-3 px-5 sm:px-7 pt-5 pb-4 border-b border-zinc-700/70">
+          <button type="button" id="adminBack" class="hidden w-10 h-10 -ml-2 rounded-full grid place-items-center hover:bg-ink-600" aria-label="Üye listesine dön">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <h2 id="adminTitle" class="text-xl font-bold truncate">Yönetim paneli</h2>
+            <p id="adminSub" class="text-xs text-zinc-400 truncate"></p>
+          </div>
+          <button type="button" data-close aria-label="Kapat" class="w-10 h-10 -mr-2 rounded-full grid place-items-center text-zinc-300 hover:bg-ink-600">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div id="adminBody" class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-5"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- SİLME ONAY MODALI -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50">
     <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
@@ -429,7 +456,15 @@
     const api = {
       async list() {
         if (DEMO) return { data: local.read().map((m) => ({ ...m })), error: null };
-        return db.from(TABLE).select("*").order("watched_date", { ascending: false, nullsFirst: false });
+        // Supabase tek seferde en fazla 1000 satır verir; sayfa sayfa al
+        const all = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await db.from(TABLE).select("*").eq("user_id", session.user.id)
+            .order("watched_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).range(from, from + 999);
+          if (error) return { data: all, error };
+          all.push(...data);
+          if (data.length < 1000) return { data: all, error: null };
+        }
       },
       async insert(p) {
         if (DEMO) {
@@ -717,6 +752,131 @@
     }
 
     // ---------- Görünüm geçişi ----------
+    // ---------- Yönetim paneli ----------
+    const APP_URL = "https://hakan1birlik-byte.github.io/film-ar-ivi/";
+    let isAdmin = false, adminMembers = [];
+
+    async function checkAdmin() {
+      isAdmin = false;
+      $("adminBtn").style.display = "none";
+      if (DEMO || !session) return;
+      const { data, error } = await db.rpc("is_admin");
+      isAdmin = !error && data === true;
+      $("adminBtn").style.display = isAdmin ? "" : "none";
+    }
+
+    const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+    function loadQrLib() {
+      if (window.qrcode) return Promise.resolve();
+      return new Promise((res, rej) => {
+        const sc = document.createElement("script");
+        sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+        sc.onload = res; sc.onerror = () => rej(new Error("QR kütüphanesi yüklenemedi"));
+        document.head.appendChild(sc);
+      });
+    }
+
+    async function renderQr() {
+      const box = $("qrBox");
+      if (!box) return;
+      try {
+        await loadQrLib();
+        const qr = qrcode(0, "M"); qr.addData(APP_URL); qr.make();
+        box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+        const svg = box.querySelector("svg"); if (svg) { svg.setAttribute("class", "w-full h-full"); }
+        $("qrDownload").href = qr.createDataURL(10, 20);
+      } catch (e) { box.innerHTML = `<p class="text-xs text-black p-3">${esc(e.message)}</p>`; }
+    }
+
+    async function openAdmin() {
+      if (!isAdmin) return;
+      $("adminBack").classList.add("hidden");
+      $("adminTitle").textContent = "Yönetim paneli";
+      $("adminSub").textContent = "Üyeler, arşivleri ve uygulama paylaşımı";
+      $("adminBody").innerHTML = `<p class="text-sm text-zinc-400">Yükleniyor…</p>`;
+      openModal("adminModal");
+      const { data, error } = await db.rpc("admin_members");
+      if (error) { $("adminBody").innerHTML = `<p class="text-sm text-[#e87c03]">Üyeler yüklenemedi: ${esc(error.message)}</p>`; return; }
+      adminMembers = data || [];
+      const totals = adminMembers.reduce((a, m) => ({ films: a.films + Number(m.film_count), confirmed: a.confirmed + (m.confirmed ? 1 : 0) }), { films: 0, confirmed: 0 });
+      $("adminBody").innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-6">
+          <section>
+            <div class="grid grid-cols-3 gap-2 mb-5">
+              ${[["Üye", adminMembers.length], ["Onaylı", totals.confirmed], ["Toplam kayıt", totals.films]].map(([l, v]) => `
+                <div class="rounded-md bg-ink-700 px-3 py-3"><p class="text-2xl font-black tabular-nums">${v}</p><p class="text-xs text-zinc-400">${l}</p></div>`).join("")}
+            </div>
+            <div class="space-y-2">
+              ${adminMembers.map((m, i) => `
+                <div class="rounded-md bg-ink-700 p-3 sm:p-4">
+                  <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 shrink-0 rounded-md bg-gradient-to-br from-sky-500 to-indigo-600 grid place-items-center font-bold">${esc((m.email || "?")[0].toUpperCase())}</div>
+                    <div class="min-w-0 flex-1">
+                      <p class="font-semibold truncate">${esc(m.email)} ${m.id === session.user.id ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-brand/20 text-brand align-middle">sen</span>` : ""}</p>
+                      <p class="text-xs text-zinc-400 mt-0.5">${m.confirmed ? `<span class="text-green-400">Onaylı</span>` : `<span class="text-[#e87c03]">E-posta onayı bekliyor</span>`} · Kayıt: ${esc(fmtDateTime(m.created_at))}</p>
+                      <p class="text-xs text-zinc-400">Son giriş: ${esc(fmtDateTime(m.last_sign_in_at))} · ${Number(m.film_count)} kayıt (${Number(m.series_count)} dizi)${m.last_watched ? ` · son izleme ${esc(relTime(m.last_watched))}` : ""}</p>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-2 mt-3">
+                    <button data-admin-archive="${i}" class="h-10 px-4 rounded bg-white text-black hover:bg-white/80 text-sm font-bold">Arşivini gör</button>
+                    <button data-admin-reset="${i}" class="h-10 px-4 rounded bg-white/10 hover:bg-white/20 text-sm font-semibold">Şifre sıfırlama e-postası gönder</button>
+                  </div>
+                </div>`).join("")}
+            </div>
+            <p class="text-xs text-zinc-500 mt-4">Şifreler geri çözülemeyecek biçimde saklanır; yönetici dahil kimse göremez. Şifresini unutan üyeye sıfırlama e-postası gönderebilirsin.</p>
+          </section>
+          <aside class="rounded-md bg-ink-700 p-4 h-fit">
+            <p class="font-semibold">Uygulamayı paylaş</p>
+            <p class="text-xs text-zinc-400 mt-1">Telefon kamerasıyla okutunca uygulama açılır.</p>
+            <div id="qrBox" class="mt-3 bg-white rounded-md p-2 aspect-square grid place-items-center"></div>
+            <p class="text-xs text-zinc-300 mt-3 break-all">${esc(APP_URL)}</p>
+            <div class="flex gap-2 mt-3">
+              <a id="qrDownload" download="film-arsivim-qr.gif" class="flex-1 h-10 rounded bg-brand hover:bg-brand-hover text-sm font-bold grid place-items-center">QR'ı indir</a>
+              <button data-admin-copy class="flex-1 h-10 rounded bg-white/10 hover:bg-white/20 text-sm font-semibold">Adresi kopyala</button>
+            </div>
+          </aside>
+        </div>`;
+      renderQr();
+    }
+
+    async function adminArchive(i) {
+      const mem = adminMembers[i];
+      if (!mem) return;
+      $("adminBack").classList.remove("hidden");
+      $("adminTitle").textContent = mem.email;
+      $("adminSub").textContent = "Arşiv (salt okunur)";
+      $("adminBody").innerHTML = `<p class="text-sm text-zinc-400">Yükleniyor…</p>`;
+      const all = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db.from(TABLE).select("*").eq("user_id", mem.id).order("watched_date", { ascending: false, nullsFirst: false }).range(from, from + 999);
+        if (error) { $("adminBody").innerHTML = `<p class="text-sm text-[#e87c03]">Arşiv yüklenemedi: ${esc(error.message)}</p>`; return; }
+        all.push(...data);
+        if (data.length < 1000) break;
+      }
+      if (!all.length) { $("adminBody").innerHTML = `<p class="text-sm text-zinc-400">Bu üyenin arşivi boş.</p>`; return; }
+      const plats = {};
+      all.forEach((m) => { if (m.platform) plats[m.platform] = (plats[m.platform] || 0) + 1; });
+      $("adminBody").innerHTML = `
+        <p class="text-sm text-zinc-400 mb-1">${all.length} kayıt · ${all.filter((m) => m.genre === "Dizi").length} dizi</p>
+        <p class="text-xs mb-4 flex flex-wrap gap-x-2">${Object.entries(plats).sort((a, b) => b[1] - a[1]).map(([p, n]) => `${platLabel(p)} <span class="text-zinc-500">${n}</span>`).join("")}</p>
+        <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2">
+          ${all.map((m) => `
+            <div class="min-w-0">
+              ${posterHTML(m, "w-full !rounded-md")}
+              <p class="mt-1 text-xs font-semibold leading-tight line-clamp-2">${esc(m.title)}</p>
+              <p class="text-[10px] text-zinc-400 leading-tight">${[m.rating != null ? "★ " + Number(m.rating).toFixed(1) : "", epShort(m), m.watched_date ? relTime(m.watched_date) : ""].filter(Boolean).map(esc).join(" · ")}</p>
+            </div>`).join("")}
+        </div>`;
+    }
+
+    async function adminReset(i) {
+      const mem = adminMembers[i];
+      if (!mem) return;
+      const { error } = await db.auth.resetPasswordForEmail(mem.email, { redirectTo: APP_URL });
+      toast(error ? "Gönderilemedi: " + authErrTR(error.message) : `${mem.email} adresine şifre sıfırlama e-postası gönderildi`, error ? "err" : "ok");
+    }
+
     function showApp(show) {
       $("authView").classList.toggle("hidden", show);
       $("appView").classList.toggle("hidden", !show);
@@ -793,8 +953,8 @@
       const prevUser = session?.user?.id, nextUser = newSession?.user?.id;
       session = newSession;
       if (prevUser === nextUser && prevUser) return;   // yalnızca token yenilendi
-      if (session) { showApp(true); loadMovies(); }
-      else { movies = []; showApp(false); setAuthMode("login"); }
+      if (session) { showApp(true); loadMovies(); checkAdmin(); }
+      else { movies = []; isAdmin = false; $("adminBtn").style.display = "none"; showApp(false); setAuthMode("login"); }
     }
 
     async function initSupabase() {
@@ -1255,7 +1415,7 @@
 
     // ---------- Modallar ----------
     function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
-    const MODALS = ["detailModal", "formModal", "deleteModal", "importModal"];
+    const MODALS = ["detailModal", "formModal", "deleteModal", "importModal", "adminModal"];
     function closeModal(id) { $(id).classList.add("hidden"); if (MODALS.every((m) => $(m).classList.contains("hidden"))) document.body.style.overflow = ""; }
 
     function setRating(v) {
@@ -1725,6 +1885,15 @@
     $("importGo").addEventListener("click", doImport);
     $("traktGo").addEventListener("click", fromTrakt);
     $("migrateGo").addEventListener("click", doMigrate);
+    $("adminBtn").addEventListener("click", openAdmin);
+    $("adminBack").addEventListener("click", openAdmin);
+    $("adminBody").addEventListener("click", async (e) => {
+      const a = e.target.closest("[data-admin-archive]"); if (a) return adminArchive(+a.dataset.adminArchive);
+      const r = e.target.closest("[data-admin-reset]"); if (r) { r.disabled = true; await adminReset(+r.dataset.adminReset); r.disabled = false; return; }
+      if (e.target.closest("[data-admin-copy]")) {
+        try { await navigator.clipboard.writeText(APP_URL); toast("Adres kopyalandı"); } catch { toast(APP_URL); }
+      }
+    });
     $("migrateSkip").addEventListener("click", () => $("migrateBanner").classList.add("hidden"));
     $("traktUser").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fromTrakt(); } });
     $("importAll").addEventListener("change", (e) => { importItems.forEach((i) => { if (canPick(i)) i.checked = e.target.checked; }); renderImport(); });
