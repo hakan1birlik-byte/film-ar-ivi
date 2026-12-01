@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#141414" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Film Arşivim" />
   <title>Film Arşivim</title>
 
   <!-- Tailwind CSS -->
@@ -365,7 +369,7 @@
     const PLATFORMS = {
       "Netflix": "#e50914", "Prime Video": "#1fa3e0", "Disney+": "#4f7cff", "HBO Max": "#a46bff", "Apple TV+": "#e4e4e7",
       "YouTube": "#ff3d3d", "MUBI": "#f4f4f5", "Exxen": "#ffd21f", "TOD": "#c084fc", "Tabii": "#34d399", "Gain": "#ff7a1a",
-      "TV+": "#8b5cf6", "BluTV": "#3b82f6", "Sinema": "#f59e0b", "Televizyon": "#a1a1aa", "Diğer": "#a1a1aa",
+      "TV+": "#8b5cf6", "BluTV": "#3b82f6", "IPTV": "#14b8a6", "Sinema": "#f59e0b", "Televizyon": "#a1a1aa", "Diğer": "#a1a1aa",
     };
     const platColor = (p) => PLATFORMS[p] || "#a1a1aa";
 
@@ -1073,6 +1077,16 @@
           <dt class="text-zinc-500">${m.genre === "Dizi" ? "Son bölümü izleme" : "İzleme tarihi"}</dt>
           <dd>${m.watched_date ? `${esc(fmtDate(m.watched_date))} <span class="text-zinc-400">· ${esc(relTime(m.watched_date))}</span>` : `<span class="text-zinc-500">Belirtilmemiş</span>`}</dd>
         </dl>
+        ${m.genre === "Dizi" ? `
+        <div class="flex flex-wrap gap-2 -mt-2 mb-5 pb-5 border-b border-zinc-700/70">
+          <button type="button" data-ep-next class="flex-1 sm:flex-none h-11 px-5 rounded-md bg-brand hover:bg-brand-hover active:bg-brand-dark font-bold text-sm inline-flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            1 bölüm izledim${hasEp(m) ? ` <span class="font-medium opacity-80">→ ${esc(epShort({ season: m.season ?? 1, episode: (m.episode ?? 0) + 1 }))}</span>` : ""}
+          </button>
+          <button type="button" data-season-next class="flex-1 sm:flex-none h-11 px-5 rounded-md bg-white/10 hover:bg-white/20 active:bg-white/25 font-semibold text-sm">
+            Yeni sezona geç <span class="opacity-70">→ ${esc(epShort({ season: (m.season ?? 0) + 1, episode: 1 }))}</span>
+          </button>
+        </div>` : ""}
         <div class="mb-5 pb-5 border-b border-zinc-700/70">
           <p class="text-sm font-semibold mb-3">Oyuncular</p>
           <div id="castBox" class="no-scrollbar flex gap-2 sm:gap-3 overflow-x-auto snap-x -mx-5 sm:-mx-8 px-5 sm:px-8 pb-1">
@@ -1121,6 +1135,20 @@
       const { error } = await db.storage.from(STORAGE_BUCKET).upload(path, blob, { contentType: "image/jpeg" });
       if (error) throw new Error(/bucket/i.test(error.message) ? "Görsel klasörü yok: supabase-setup.sql dosyasını tekrar çalıştır." : error.message);
       return db.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+    }
+
+    // Dizide bir bölüm / yeni sezon ilerlet; son izleme tarihini bugün yap
+    async function advanceEpisode(newSeason) {
+      const m = findMovie(detailId);
+      if (!m) return;
+      const patch = newSeason
+        ? { season: (m.season ?? 0) + 1, episode: 1, episode_title: null, watched_date: todayStr() }
+        : { season: m.season ?? 1, episode: (m.episode ?? 0) + 1, episode_title: null, watched_date: todayStr() };
+      const { data, error } = await api.update(m.id, patch);
+      if (error) { console.error(error); toast("Kaydedilemedi: " + error.message, "err"); return; }
+      movies = movies.map((x) => (x.id === m.id ? data : x));
+      render();
+      toast(`${m.title}: ${epLong(data)} olarak kaydedildi`);
     }
 
     async function setPoster(id, url) {
@@ -1481,8 +1509,10 @@
 
     // Tüm sayfa için tek tıklama dinleyicisi (kutucuklar, vitrin, detay, sıra okları)
     document.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove]");
+      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove],[data-ep-next],[data-season-next]");
       if (!t) return;
+      if (t.dataset.epNext != null) return advanceEpisode(false);
+      if (t.dataset.seasonNext != null) return advanceEpisode(true);
       if (t.dataset.posterPanel != null) { $("posterPanel")?.classList.toggle("hidden"); return; }
       if (t.dataset.posterAuto != null) return posterAuto();
       if (t.dataset.posterSave != null) return posterFromUrl();
