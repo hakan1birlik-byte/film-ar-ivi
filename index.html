@@ -1141,7 +1141,7 @@
     }
     function tickMini() {
       const d = new Date();
-      $("clockMini").textContent = `${d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} · ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}`;
+      $("clockMini").innerHTML = `${d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}<span class="hidden sm:inline lg:hidden"> · ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}</span>`;
     }
     tickClock(); tickMini(); setInterval(() => { tickClock(); tickMini(); }, 1000);
 
