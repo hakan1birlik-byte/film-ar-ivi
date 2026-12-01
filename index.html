@@ -322,7 +322,7 @@
             <ol class="list-decimal pl-5 mt-2 space-y-1 text-xs text-zinc-300">
               <li>Aşağıdaki kırmızı düğmeyi tutup <b>yer imleri çubuğuna sürükle</b> (çubuk görünmüyorsa ⌘ + Shift + B).</li>
               <li><b>netflix.com/browse/my-list</b> (Netflix'im) sayfasını aç, yer imindeki <b>Film Arşivim'e gönder</b>'e tıkla. Bu sayfada <b>Listem</b> de İzleyeceklerim'e gelir.</li>
-              <li>Film Arşivim açılır; listeyi kontrol edip <b>aktar</b>'a bas.</li>
+              <li>Üstteki kırmızı şeritte okuma bitince <b>Film Arşivim'e gönder →</b>'e bas; Film Arşivim açılır, listeyi kontrol edip <b>aktar</b>'a bas.</li>
             </ol>
             <a id="nfBookmarklet" href="#" draggable="true" class="mt-3 inline-flex items-center gap-2 h-10 px-4 rounded bg-brand hover:bg-brand-hover text-white font-bold text-sm cursor-grab">🎬 Film Arşivim'e gönder</a>
           </div>
@@ -2276,16 +2276,16 @@ if(!/(^|\\.)netflix\\.com$/.test(location.hostname)){alert("Bu düğmeyi netflix
 const b=document.createElement("div");b.style.cssText="position:fixed;z-index:2147483647;left:50%;top:18px;transform:translateX(-50%);background:#e50914;color:#fff;font:600 15px system-ui;padding:12px 18px;border-radius:8px;box-shadow:0 8px 30px #000a";document.body.appendChild(b);const say=t=>b.textContent="Film Arşivim: "+t;
 try{say("İzlemeye Devam Et okunuyor…");
 const cw=[];document.querySelectorAll(".progress-completed").forEach(pc=>{const w=parseFloat(pc.style.width);const pb=pc.parentElement;const pct=isFinite(w)&&w>0?w:Math.round(pc.getBoundingClientRect().width/Math.max(1,pb.getBoundingClientRect().width)*100);let c=pc;for(let i=0;i<12&&c&&!c.querySelector("[aria-label]");i++)c=c.parentElement;const t=c&&c.querySelector("[aria-label]")&&c.querySelector("[aria-label]").getAttribute("aria-label");if(t&&pct>0)cw.push({title:t.trim(),pct})});
-const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin verip tekrar tıkla.");return}
 const ml=new Set();const lh=[...document.querySelectorAll("h1,h2,h3")].find(x=>/^(Listem|My List)$/i.test(x.textContent.trim()));const ls=lh&&lh.closest("section");
 if(ls){say("Listem okunuyor…");const nx=[...ls.querySelectorAll("button")].find(x=>/Daha fazla|more/i.test(x.getAttribute("aria-label")||x.textContent));const g=()=>ls.querySelectorAll("[aria-label]").forEach(e=>{const t=e.getAttribute("aria-label");if(t&&!/göster|show/i.test(t))ml.add(t.trim())});g();let last=-1,k=0;while(nx&&k<150&&ml.size!==last){last=ml.size;nx.click();k++;await new Promise(r=>setTimeout(r,700));g();say("Listem okunuyor… "+ml.size)}}
 const h=[];let after=null;const guid=window.netflix&&netflix.reactContext&&netflix.reactContext.models.userInfo&&netflix.reactContext.models.userInfo.data.guid;
 if(guid)for(let p=0;p<80;p++){say("Geçmiş okunuyor… "+h.length);let j;try{const r=await fetch("/graphql",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({operationName:"ViewingHistoryPaginated",variables:{profileGuid:guid,first:100,after},extensions:{persistedQuery:{id:"d17f5a15-6eff-464c-8099-1a1fe5a4d82c",version:102}}})});j=await r.json()}catch(e){break}
 const c=j&&j.data&&j.data.profile&&j.data.profile.viewingHistoryPaginated;if(!c||!c.edges||!c.edges.length)break;for(const e of c.edges){const n=e.node,v=n.video||{};h.push({t:n.lastWatchedTimeMs,title:v.title,season:v.parentSeason&&v.parentSeason.title||null,show:v.parentShow&&v.parentShow.title||null})}
 if(c.pageInfo&&c.pageInfo.hasNextPage===false)break;after=c.edges[c.edges.length-1].cursor}
-say("Film Arşivim'e gönderiliyor…");
-const msg={type:"filmarsivim-netflix",v:2,nonce:Date.now(),history:h,continueWatching:cw,myList:[...ml]};let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
-addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓ "+h.length+" kayıt, "+cw.length+" yarım, Listem: "+ml.size);setTimeout(()=>b.remove(),5000)}})}catch(e){say("Hata: "+e.message)}})()`;
+const msg={type:"filmarsivim-netflix",v:2,nonce:Date.now(),history:h,continueWatching:cw,myList:[...ml]};
+say("Hazır: "+h.length+" izleme, "+cw.length+" yarım, Listem "+ml.size+" ");const bt=document.createElement("button");bt.textContent="Film Arşivim'e gönder →";bt.style.cssText="margin-left:10px;background:#fff;color:#000;font:700 14px system-ui;padding:8px 14px;border:0;border-radius:6px;cursor:pointer";b.appendChild(bt);
+bt.onclick=()=>{const w=window.open(T+"#netflix","filmarsivim");if(!w){say("Açılır pencere engellendi; adres çubuğundan izin ver.");return}say("Gönderiliyor…");let n=0;const iv=setInterval(()=>{try{w.postMessage(msg,O)}catch(e){}if(++n>90){clearInterval(iv);say("Film Arşivim yanıt vermedi.")}},1000);
+addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsivim-ack"){clearInterval(iv);say("Gönderildi ✓");setTimeout(()=>b.remove(),4000)}})}}catch(e){say("Hata: "+e.message)}})()`;
       return "javascript:" + encodeURIComponent(code.replace(/\n/g, ""));
     }
 
