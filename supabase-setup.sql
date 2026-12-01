@@ -23,7 +23,8 @@ create table if not exists public.movies (
   year smallint,
   overview text,
   tmdb_rating numeric(3,1),
-  tmdb_genres text
+  tmdb_genres text,
+  watchlist boolean not null default false
 );
 
 -- Tablo önceden user_id olmadan oluşturulduysa:
@@ -50,6 +51,9 @@ alter table public.movies add column if not exists year smallint;
 alter table public.movies add column if not exists overview text;
 alter table public.movies add column if not exists tmdb_rating numeric(3,1);
 alter table public.movies add column if not exists tmdb_genres text;
+
+-- İzleyeceklerim listesi (sonradan eklendi)
+alter table public.movies add column if not exists watchlist boolean not null default false;
 
 create index if not exists movies_user_id_idx on public.movies(user_id);
 

@@ -80,6 +80,11 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           <span class="hidden sm:inline">Film Ekle</span>
         </button>
+        <button data-watch style="display:none" title="İzleyeceklerim" aria-label="İzleyeceklerim"
+          class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+          <span class="hidden lg:inline">İzleyeceklerim</span><span id="wlCount" class="hidden min-w-5 h-5 px-1 rounded-full bg-brand text-[11px] font-bold grid place-items-center"></span>
+        </button>
         <button data-stats style="display:none" title="İstatistiklerim" aria-label="İstatistiklerim"
           class="app-only h-10 sm:h-11 px-2 sm:px-3 rounded-md hover:bg-white/10 active:bg-white/20 text-zinc-100 font-semibold inline-flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -359,6 +364,31 @@
             <button type="button" id="importBack" class="flex-1 h-12 rounded bg-white/10 hover:bg-white/20 active:bg-white/25 font-semibold">Başka dosya</button>
             <button type="button" id="importGo" class="flex-[2] h-12 rounded bg-brand hover:bg-brand-hover active:bg-brand-dark font-bold disabled:opacity-60">Ekle</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- İZLEYECEKLERİM -->
+  <div id="watchModal" class="hidden fixed inset-0 z-50">
+    <div class="modal-enter absolute inset-0 bg-black/75" data-close></div>
+    <div class="absolute inset-0 flex items-end sm:items-center justify-center sm:p-6 pointer-events-none">
+      <div class="panel-enter pointer-events-auto w-full sm:max-w-3xl h-[92vh] sm:h-[86vh] flex flex-col bg-ink-800 rounded-t-2xl sm:rounded-lg shadow-2xl sheet-pad">
+        <div class="flex items-center gap-3 px-5 sm:px-7 pt-5 pb-4 border-b border-zinc-700/70">
+          <div class="min-w-0 flex-1"><h2 class="text-xl font-bold">İzleyeceklerim</h2><p id="wlSub" class="text-xs text-zinc-400"></p></div>
+          <button type="button" data-close aria-label="Kapat" class="w-10 h-10 -mr-2 rounded-full grid place-items-center text-zinc-300 hover:bg-ink-600">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-5">
+          <div class="relative">
+            <svg class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="wlSearch" type="search" autocomplete="off" placeholder="İzlemek istediğin film ya da diziyi ara…"
+              class="w-full h-12 pl-11 pr-4 rounded-md bg-black/60 border border-zinc-600 focus:border-white outline-none text-base placeholder:text-zinc-500" />
+          </div>
+          <div id="wlResults" class="mt-2 space-y-1"></div>
+          <h3 class="mt-6 mb-3 font-bold">Listen</h3>
+          <div id="wlGrid"></div>
         </div>
       </div>
     </div>
@@ -1175,7 +1205,7 @@
     async function doMigrate() {
       const recs = localRecords();
       const have = new Set(movies.map((m) => loose(m.title)));
-      const FIELDS = ["title", "genre", "rating", "watched_date", "started_date", "finished_date", "notes", "poster_url", "platform", "season", "episode", "episode_title", "progress_pct", "runtime_min", "tmdb_id", "year", "overview", "tmdb_rating", "tmdb_genres"];
+      const FIELDS = ["title", "genre", "rating", "watched_date", "started_date", "finished_date", "notes", "poster_url", "platform", "season", "episode", "episode_title", "progress_pct", "runtime_min", "tmdb_id", "year", "overview", "tmdb_rating", "tmdb_genres", "watchlist"];
       const payload = recs.filter((m) => m.title && !have.has(loose(m.title)))
         .map((m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] ?? null])));
       const btn = $("migrateGo"); btn.disabled = true; btn.textContent = "Aktarılıyor…";
@@ -1196,6 +1226,7 @@
       else movies = data || [];
       render();
       if (!error) checkMigrate();
+      updateWatchBadge();
       fillPosters();
       fillPlatforms();
       fillMeta();
@@ -1203,7 +1234,12 @@
     }
 
     // ---------- Liste görünümü ----------
+    // İzleyeceklerim listesindekiler arşivden ayrı tutulur
+    const archived = () => movies.filter((m) => !m.watchlist);
+    const watchlist = () => movies.filter((m) => m.watchlist).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+
     function getVisible() {
+      const movies = archived();
       const q = norm(filters.search.trim());
       let list = movies.filter((m) =>
         (!q || norm(m.title).includes(q)) &&
@@ -1277,6 +1313,7 @@
     const platLabel = (p) => `<span class="font-bold" style="color:${platColor(p)}">${esc(p)}</span>`;
 
     function renderPlatformChips() {
+      const movies = archived();
       const counts = {};
       movies.forEach((m) => { if (m.platform) counts[m.platform] = (counts[m.platform] || 0) + 1; });
       const list = Object.entries(counts).sort((a, b) => b[1] - a[1]);
@@ -1290,6 +1327,7 @@
     }
 
     function renderStats() {
+      const movies = archived();
       const n = movies.length;
       const rated = movies.filter((m) => m.rating != null);
       const avg = rated.length ? (rated.reduce((s, m) => s + Number(m.rating), 0) / rated.length).toFixed(1) : "–";
@@ -1297,6 +1335,7 @@
     }
 
     function renderGenreSelect() {
+      const movies = archived();
       const present = GENRES.filter((g) => movies.some((m) => m.genre === g));
       const extra = [...new Set(movies.map((m) => m.genre).filter((g) => g && !GENRES.includes(g)))];
       const all = [...present, ...extra];
@@ -1349,6 +1388,7 @@
     }
 
     function pickHero() {
+      const movies = archived();
       const sorted = [...movies].sort((a, b) => (b.watched_date || "").localeCompare(a.watched_date || ""));
       return sorted.find((m) => m.poster_url) || sorted[0] || null;
     }
@@ -1416,6 +1456,7 @@
     }
 
     function render() {
+      const movies = archived();
       renderStats();
       if (loading && db) { setHero(null); $("content").innerHTML = skeletonRows(); return; }
       renderGenreSelect();
@@ -1423,7 +1464,7 @@
       if (detailId != null && !$("detailModal").classList.contains("hidden")) refreshDetail();
 
       const filtering = !!(filters.search.trim() || filters.genre || filters.platform || filters.sort !== "date_desc");
-      if (!movies.length) { setHero(null); $("content").innerHTML = emptyHTML(); return; }
+      if (!movies.length && !watchlist().length) { setHero(null); $("content").innerHTML = emptyHTML(); return; }
 
       if (filtering) {
         setHero(null);
@@ -1440,6 +1481,7 @@
       setHero(pickHero());
       const byDateDesc = (a, b) => (b.watched_date || "").localeCompare(a.watched_date || "");
       const rows = [
+        ["İzleyeceklerin", watchlist()],
         ["İzlemeye devam et", movies.filter((m) => (m.genre === "Dizi" && hasEp(m) && !m.finished_date) || hasProgress(m)).sort(byDateDesc)],
         ["Son izlediklerin", movies.filter((m) => m.watched_date).sort(byDateDesc).slice(0, 20)],
         ["En yüksek puanlıların", movies.filter((m) => m.rating != null && Number(m.rating) >= 8).sort((a, b) => b.rating - a.rating)],
@@ -1457,7 +1499,46 @@
 
     // ---------- Detay penceresi ----------
     let detailId = null;
+    function watchDetailHTML(m) {
+      return `
+      <div class="relative h-44 sm:h-60 overflow-hidden">
+        ${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" referrerpolicy="no-referrer" class="w-full h-full object-cover object-[50%_20%] scale-110 blur-[2px] opacity-70" onerror="this.remove()" />` : `<div class="w-full h-full bg-[radial-gradient(ellipse_at_top,_#5a0b10_0%,_#181818_70%)]"></div>`}
+        <div class="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/40 to-transparent"></div>
+      </div>
+      <div class="relative px-5 sm:px-8 -mt-24 sm:-mt-32 flex items-end gap-4 sm:gap-6">
+        ${posterHTML(m, "w-28 sm:w-40 !rounded-md shadow-[0_15px_40px_rgba(0,0,0,.7)]")}
+        <div class="min-w-0 flex-1 pb-1">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white/10 text-xs font-semibold"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg> İzleyeceklerimde</span>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-black leading-tight break-words">${esc(m.title)}</h2>
+          <p class="text-xs text-zinc-400 mt-1">${[isSeries(m) ? "Dizi" : m.genre, m.year, m.runtime_min ? (isSeries(m) ? `bölüm ~${fmtMin(m.runtime_min)}` : fmtMin(m.runtime_min)) : "", m.tmdb_rating ? `TMDB ★ ${Number(m.tmdb_rating).toFixed(1)}` : ""].filter(Boolean).map(esc).join(" · ")}</p>
+          ${m.platform ? `<p class="text-sm mt-1.5">Nerede izlenir: ${platLabel(m.platform)}</p>` : ""}
+        </div>
+      </div>
+      <div class="px-5 sm:px-8 pt-5 pb-7">
+        <div class="flex flex-wrap gap-2 mb-5 pb-5 border-b border-zinc-700/70">
+          <button type="button" data-wl-start class="flex-1 sm:flex-none h-12 px-6 rounded-md bg-white hover:bg-white/80 text-black font-bold inline-flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg> İzlemeye başladım
+          </button>
+          ${!isSeries(m) ? `<button type="button" data-wl-done class="flex-1 sm:flex-none h-12 px-6 rounded-md border border-green-500/60 text-green-400 hover:bg-green-500/10 font-bold">✓ İzledim</button>` : ""}
+        </div>
+        ${m.overview || m.tmdb_genres ? `<div class="mb-5 pb-5 border-b border-zinc-700/70">
+          ${m.tmdb_genres ? `<div class="flex flex-wrap gap-1.5 mb-2.5">${String(m.tmdb_genres).split(",").map((g) => g.trim()).filter(Boolean).map((g) => `<span class="px-2 py-0.5 rounded-full bg-white/10 text-xs text-zinc-200">${esc(g)}</span>`).join("")}</div>` : ""}
+          ${m.overview ? `<p class="text-sm font-semibold mb-1">Konusu</p><p class="text-[15px] leading-relaxed text-zinc-300">${esc(m.overview)}</p>` : ""}
+        </div>` : ""}
+        <div class="mb-5 pb-5 border-b border-zinc-700/70">
+          <p class="text-sm font-semibold mb-3">Oyuncular</p>
+          <div id="castBox" class="no-scrollbar flex gap-2 sm:gap-3 overflow-x-auto snap-x -mx-5 sm:-mx-8 px-5 sm:px-8 pb-1"><p class="text-sm text-zinc-500">Yükleniyor…</p></div>
+          <p id="castSrc" class="text-[11px] text-zinc-600 mt-2"></p>
+        </div>
+        <div class="flex gap-3">
+          <button data-edit="${esc(m.id)}" class="h-11 px-5 rounded-md bg-white/10 hover:bg-white/20 font-semibold text-sm">Düzenle</button>
+          <button data-delete="${esc(m.id)}" class="h-11 px-5 rounded-md bg-white/10 hover:bg-white/20 font-semibold text-sm">Listeden çıkar</button>
+        </div>
+      </div>`;
+    }
+
     function detailHTML(m) {
+      if (m.watchlist) return watchDetailHTML(m);
       const r = m.rating == null ? null : Number(m.rating);
       return `
       <div class="relative h-44 sm:h-60 overflow-hidden">
@@ -1624,7 +1705,105 @@
       toast(`${m.title}: ${Number(data.rating).toFixed(1)} puan`);
     }
 
+    // ---------- İzleyeceklerim ----------
+    let wlTimer = null, wlResults = [];
+    function renderWatchGrid() {
+      const list = watchlist();
+      $("wlSub").textContent = list.length ? `${list.length} yapım seni bekliyor` : "İzlemek istediklerini buraya ekle";
+      $("wlGrid").innerHTML = list.length
+        ? `<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">${list.map((m) => tileHTML(m, "w-full")).join("")}</div>`
+        : `<div class="rounded-md border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-400">Listen boş. Yukarıdan bir film ya da dizi arayıp <b class="text-white">+ Ekle</b>'ye bas.</div>`;
+    }
+    function updateWatchBadge() {
+      const n = watchlist().length;
+      $("wlCount").textContent = n;
+      $("wlCount").classList.toggle("hidden", !n);
+      $("wlCount").classList.toggle("grid", !!n);
+    }
+    function openWatch() {
+      $("wlSearch").value = ""; $("wlResults").innerHTML = "";
+      renderWatchGrid();
+      openModal("watchModal");
+      if (window.matchMedia("(hover: hover)").matches) setTimeout(() => $("wlSearch").focus(), 50);
+    }
+    async function searchWatch(q) {
+      if (!q || q.length < 2) { $("wlResults").innerHTML = ""; return; }
+      if (!TMDB_API_KEY) { $("wlResults").innerHTML = `<button data-wl-plain class="w-full h-11 rounded bg-white/10 hover:bg-white/20 text-sm font-semibold">"${esc(q)}" adıyla ekle</button>`; return; }
+      $("wlResults").innerHTML = `<p class="text-sm text-zinc-400 px-1">Aranıyor…</p>`;
+      let res = [];
+      try {
+        const j = await (await fetch(`https://api.themoviedb.org/3/search/multi?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=tr-TR&query=${encodeURIComponent(q)}`)).json();
+        res = (j.results || []).filter((x) => x.media_type === "movie" || x.media_type === "tv").slice(0, 8);
+      } catch {}
+      if ($("wlSearch").value.trim() !== q) return;
+      wlResults = res;
+      const have = new Map(movies.map((m) => [loose(m.title), m]));
+      $("wlResults").innerHTML = res.length ? res.map((x, i) => {
+        const title = x.title || x.name, date = x.release_date || x.first_air_date || "";
+        const ex = have.get(loose(title));
+        return `
+        <div class="flex items-center gap-3 p-2 rounded-md hover:bg-white/5">
+          <div class="w-11 aspect-[2/3] shrink-0 rounded bg-ink-600 overflow-hidden">${x.poster_path ? `<img src="https://image.tmdb.org/t/p/w92${esc(x.poster_path)}" alt="" class="w-full h-full object-cover" loading="lazy" />` : ""}</div>
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold truncate">${esc(title)}</p>
+            <p class="text-xs text-zinc-400">${[x.media_type === "tv" ? "Dizi" : "Film", date.slice(0, 4), x.vote_average ? "TMDB ★ " + x.vote_average.toFixed(1) : ""].filter(Boolean).map(esc).join(" · ")}</p>
+          </div>
+          ${ex ? `<span class="shrink-0 text-xs text-zinc-400 px-2">${ex.watchlist ? "Listende" : "Arşivinde"}</span>`
+               : `<button data-wl-add="${i}" class="shrink-0 h-10 px-4 rounded bg-brand hover:bg-brand-hover text-sm font-bold disabled:opacity-60">+ Ekle</button>`}
+        </div>`;
+      }).join("") + `<button data-wl-plain class="w-full h-10 mt-1 rounded text-xs text-zinc-400 hover:text-white">Aradığın yok mu? "${esc(q)}" adıyla elle ekle</button>`
+        : `<button data-wl-plain class="w-full h-11 rounded bg-white/10 hover:bg-white/20 text-sm font-semibold">Bulunamadı — "${esc(q)}" adıyla ekle</button>`;
+    }
+    async function addWatch(x, btn) {
+      if (btn) { btn.disabled = true; btn.textContent = "Ekleniyor…"; }
+      const k = encodeURIComponent(TMDB_API_KEY), type = x.media_type;
+      let d = {};
+      try { d = await (await fetch(`https://api.themoviedb.org/3/${type}/${x.id}?api_key=${k}&language=tr-TR`)).json(); } catch {}
+      const title = x.title || x.name, series = type === "tv";
+      const date = x.release_date || x.first_air_date || "";
+      let platform = null;
+      try { platform = await guessPlatform(title, series); } catch {}
+      const row = {
+        title, watchlist: true, genre: series ? "Dizi" : ((d.genres || []).map((g) => TMDB_GENRE[g.id]).find(Boolean) || null),
+        poster_url: x.poster_path ? `https://image.tmdb.org/t/p/w500${x.poster_path}` : null,
+        tmdb_id: x.id, year: date ? Number(date.slice(0, 4)) : null,
+        runtime_min: (series ? d.episode_run_time?.[0] || d.last_episode_to_air?.runtime : d.runtime) || null,
+        overview: d.overview || x.overview || null, tmdb_rating: x.vote_average ? Math.round(x.vote_average * 10) / 10 : null,
+        tmdb_genres: (d.genres || []).map((g) => g.name).join(", ") || null, platform,
+      };
+      const { data, error } = await api.insert(row);
+      if (error) { console.error(error); toast("Eklenemedi: " + error.message, "err"); if (btn) { btn.disabled = false; btn.textContent = "+ Ekle"; } return; }
+      movies.unshift(data);
+      render(); renderWatchGrid(); updateWatchBadge();
+      if (btn) btn.outerHTML = `<span class="shrink-0 text-xs text-green-400 px-2">Eklendi ✓</span>`;
+      toast(`${title} izleyeceklerine eklendi${platform ? ` · ${platform}'te yayında` : ""}`);
+    }
+    async function addWatchPlain() {
+      const title = $("wlSearch").value.trim();
+      if (!title) return;
+      const { data, error } = await api.insert({ title, watchlist: true });
+      if (error) { toast("Eklenemedi: " + error.message, "err"); return; }
+      movies.unshift(data);
+      render(); renderWatchGrid(); updateWatchBadge();
+      $("wlSearch").value = ""; $("wlResults").innerHTML = "";
+      toast(`${title} izleyeceklerine eklendi`);
+      metaTried.delete(data.id); fillMeta(); fillPosters();
+    }
+    async function startFromWatch(done) {
+      const m = findMovie(detailId);
+      if (!m) return;
+      const t = todayStr();
+      const patch = { watchlist: false, started_date: t, watched_date: t, finished_date: done ? t : null };
+      const { data, error } = await api.update(m.id, patch);
+      if (error) { toast("Kaydedilemedi: " + error.message, "err"); return; }
+      movies = movies.map((x) => (x.id === m.id ? data : x));
+      render(); updateWatchBadge();
+      if (!$("watchModal").classList.contains("hidden")) renderWatchGrid();
+      toast(done ? `${m.title} arşivine eklendi · puan vermeyi unutma` : `${m.title} izlemeye başlandı · iyi seyirler!`);
+    }
+
     function openStats() {
+      const movies = archived();
       const all = movies, films = all.filter((m) => !isSeries(m)), series = all.filter(isSeries);
       const done = all.filter((m) => finishOf(m)), going = all.filter((m) => !finishOf(m) && startOf(m));
       const rated = all.filter((m) => m.rating != null);
@@ -1737,7 +1916,7 @@
 
     // ---------- Modallar ----------
     function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
-    const MODALS = ["detailModal", "formModal", "deleteModal", "importModal", "adminModal", "statsModal"];
+    const MODALS = ["detailModal", "formModal", "deleteModal", "importModal", "adminModal", "statsModal", "watchModal"];
     function closeModal(id) { $(id).classList.add("hidden"); if (MODALS.every((m) => $(m).classList.contains("hidden"))) document.body.style.overflow = ""; }
 
     function setRating(v) {
@@ -1998,6 +2177,7 @@
     }
 
     function showImportPreview(items, platform) {
+      items.forEach((i) => { if (i.target?.watchlist && i.date) i.update = true; });
       importItems = items.map((i) => ({ ...i, checked: canPick(i) }));
       $("importPlatform").innerHTML = Object.keys(PLATFORMS).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("") + `<option value="">Platform yok</option>`;
       $("importPlatform").value = platform;
@@ -2239,6 +2419,7 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       // 2) Arşivdeki dizilerin kaldığı bölümü ve son izleme tarihini güncelle
       for (const i of chosen.filter((x) => x.update)) {
         const t = i.target, patch = {};
+        if (t.watchlist) Object.assign(patch, { watchlist: false, started_date: i.first || i.date, watched_date: i.date, finished_date: i.series || i.inCW ? null : i.date });
         if (i.series && i.date && (!t.watched_date || i.date > t.watched_date)) Object.assign(patch, { watched_date: i.date, ...epFields(i) });
         else if (i.series && i.ep && !hasEp(t)) Object.assign(patch, epFields(i));
         if (i.first && (!t.started_date || i.first < t.started_date)) patch.started_date = i.first;
@@ -2276,6 +2457,8 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       btn.disabled = false;
       if (error) { console.error(error); toast("Silinemedi: " + error.message, "err"); return; }
       movies = movies.filter((m) => m.id !== deletingId);
+      updateWatchBadge();
+      if (!$("watchModal").classList.contains("hidden")) renderWatchGrid();
       closeModal("deleteModal");
       toast("Film silindi");
       render();
@@ -2301,10 +2484,15 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
 
     // Tüm sayfa için tek tıklama dinleyicisi (kutucuklar, vitrin, detay, sıra okları)
     document.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove],[data-ep-next],[data-season-next],[data-finish],[data-unfinish],[data-rate],[data-stats]");
+      const t = e.target.closest("[data-detail],[data-edit],[data-delete],[data-scroll],[data-add],[data-import],[data-poster-panel],[data-poster-auto],[data-poster-save],[data-poster-remove],[data-ep-next],[data-season-next],[data-finish],[data-unfinish],[data-rate],[data-stats],[data-watch],[data-wl-add],[data-wl-plain],[data-wl-start],[data-wl-done]");
       if (!t) return;
       if (t.dataset.rate != null) return quickRate(Number(t.dataset.rate));
       if (t.dataset.stats != null) return openStats();
+      if (t.dataset.watch != null) return openWatch();
+      if (t.dataset.wlAdd != null) { const x = wlResults[Number(t.dataset.wlAdd)]; if (x) addWatch(x, t); return; }
+      if (t.dataset.wlPlain != null) return addWatchPlain();
+      if (t.dataset.wlStart != null) return startFromWatch(false);
+      if (t.dataset.wlDone != null) return startFromWatch(true);
       if (t.dataset.finish != null) return setFinished(true);
       if (t.dataset.unfinish != null) return setFinished(false);
       if (t.dataset.epNext != null) return advanceEpisode(false);
@@ -2377,6 +2565,8 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
     $("importGo").addEventListener("click", doImport);
     $("traktGo").addEventListener("click", fromTrakt);
     $("exportCsv").addEventListener("click", exportCsv);
+    $("wlSearch").addEventListener("input", (e) => { clearTimeout(wlTimer); const q = e.target.value.trim(); wlTimer = setTimeout(() => searchWatch(q), 400); });
+    $("wlSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(wlTimer); searchWatch(e.target.value.trim()); } });
     $("nfBookmarklet").addEventListener("click", (e) => { e.preventDefault(); toast("Bu düğmeye burada tıklama; yer imleri çubuğuna sürükle ve netflix.com'da kullan."); });
     $("migrateGo").addEventListener("click", doMigrate);
     $("adminBtn").addEventListener("click", openAdmin);
