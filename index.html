@@ -372,6 +372,13 @@
               <button type="button" id="traktGo" class="h-11 px-5 rounded bg-white text-black hover:bg-white/80 font-bold disabled:opacity-60">Getir</button>
             </div>
             <p id="traktMsg" class="text-xs mt-2 text-zinc-400"></p>
+            <label class="flex items-start gap-2.5 mt-3 cursor-pointer">
+              <input id="traktAuto" type="checkbox" class="w-5 h-5 mt-0.5 shrink-0 accent-[#e50914]" />
+              <span class="text-sm text-zinc-200">Uygulamayı her açtığımda otomatik eşitle
+                <span class="block text-xs text-zinc-500">Trakt'a yeni düşen filmler ve dizi bölümleri soru sormadan arşive eklenir. Telefonda ve bilgisayarda aynı ayar geçerli.</span>
+                <span id="traktAutoInfo" class="block text-xs text-zinc-400 mt-1"></span>
+              </span>
+            </label>
           </div>
         </div>
 
@@ -1302,6 +1309,7 @@
       fillPlatforms();
       fillMeta();
       processNetflix();
+      if (!error) autoTraktSync();
     }
 
     // ---------- Liste görünümü ----------
@@ -2229,7 +2237,8 @@
     function openImport() {
       $("nfBookmarklet").href = netflixBookmarklet();
       $("importFile").value = "";
-      try { $("traktUser").value = localStorage.getItem("film-arsivi-trakt-user") || ""; } catch {}
+      $("traktUser").value = traktPrefs().user;
+      renderTraktAuto();
       $("traktMsg").textContent = TRAKT_CLIENT_ID ? "" : "Trakt bağlantısı henüz ayarlanmadı.";
       $("importIntro").classList.remove("hidden");
       $("importPreview").classList.add("hidden");
@@ -2381,9 +2390,10 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
     }
 
     // ---------- Trakt ----------
-    async function traktHistory(user, onProgress) {
+    async function traktHistory(user, onProgress, opts = {}) {
       const out = [];
-      for (let page = 1; page <= 40; page++) {
+      const maxPages = opts.maxPages || 40;
+      for (let page = 1; page <= maxPages; page++) {
         const r = await fetch(`https://api.trakt.tv/users/${encodeURIComponent(user)}/history?page=${page}&limit=100`, {
           headers: { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": TRAKT_CLIENT_ID },
         });
@@ -2395,6 +2405,8 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
         onProgress?.(out.length);
         const pc = Number(r.headers.get("x-pagination-page-count"));
         if (!list.length || list.length < 100 || (pc && page >= pc)) break;
+        // Artımlı eşitleme: bu sayfada hiç yeni kayıt yoksa daha eskilerine bakma
+        if (opts.afterId && !list.some((h) => h.id > opts.afterId)) break;
       }
       return out;
     }
@@ -2404,58 +2416,65 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
     }
 
+    // Trakt geçmişini arşiv kayıtlarına dönüştürür (diziler tek kayıtta, Türkçe adlarla)
+    async function buildTraktItems(hist, msg = () => {}) {
+      // Dizileri tek kayıtta topla; geçmiş en yeniden eskiye sıralı
+      const groups = new Map();
+      for (const h of hist) {
+        const isEp = h.type === "episode";
+        const obj = isEp ? h.show : h.movie;
+        if (!obj) continue;
+        const key = (isEp ? "tv:" : "mv:") + (obj.ids?.trakt ?? obj.title);
+        const date = h.watched_at ? h.watched_at.slice(0, 10) : null;
+        let g = groups.get(key);
+        if (!g) { g = { series: isEp, en: obj.title, tmdb: obj.ids?.tmdb, date: null, first: null, count: 0, ep: null }; groups.set(key, g); }
+        g.count++;
+        if (date && (!g.first || date < g.first)) g.first = date;
+        if (date && (!g.date || date > g.date)) {
+          g.date = date;
+          if (isEp && h.episode) g.ep = { season: h.episode.season ?? null, episode: h.episode.number ?? null, episode_title: h.episode.title || null };
+        }
+      }
+
+      // Türkçe adları TMDB'den al (arşivdeki kayıtlarla eşleşsin diye)
+      const list = [...groups.values()];
+      if (TMDB_API_KEY) {
+        let done = 0;
+        await pool(list.filter((g) => g.tmdb), 6, async (g) => {
+          try {
+            const j = await (await fetch(`https://api.themoviedb.org/3/${g.series ? "tv" : "movie"}/${g.tmdb}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=tr-TR`)).json();
+            g.tr = (g.series ? j.name : j.title) || null;
+          } catch {}
+          msg(`Türkçe adlar bulunuyor… ${++done}/${list.length}`);
+        });
+      }
+
+      const existing = new Map(movies.map((m) => [loose(m.title), m]));
+      return list.map((g) => {
+        const target = existing.get(loose(g.tr || "")) || existing.get(loose(g.en)) || null;
+        return {
+          title: g.tr || g.en, series: g.series, date: g.date, first: g.first, count: g.count, ep: g.ep, target, exists: !!target,
+          update: !!(target && g.series && g.date && (!target.watched_date || g.date > target.watched_date))
+            || !!(target && g.first && (!target.started_date || g.first < target.started_date))
+            || !!(target && target.watchlist && g.date),   // izleyeceklerimdeydi, artık izlendi
+        };
+      }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    }
+
     async function fromTrakt() {
       const user = $("traktUser").value.trim();
       const msg = (t, err) => { $("traktMsg").textContent = t; $("traktMsg").className = `text-xs mt-2 ${err ? "text-[#e87c03]" : "text-zinc-400"}`; };
       if (!TRAKT_CLIENT_ID) return msg("Trakt bağlantısı henüz ayarlanmadı: kodun başındaki TRAKT_CLIENT_ID alanı boş.", true);
       if (!user) return msg("Önce Trakt kullanıcı adını yaz.", true);
       try { localStorage.setItem("film-arsivi-trakt-user", user); } catch {}
+      if (traktPrefs().user !== user) saveTraktPrefs({ user, lastId: 0, lastAt: null });
       const btn = $("traktGo"); btn.disabled = true;
       try {
         msg("Trakt geçmişin alınıyor…");
         const hist = await traktHistory(user, (n) => msg(`Trakt geçmişin alınıyor… ${n} kayıt`));
         if (!hist.length) return msg("Trakt geçmişin boş görünüyor.", true);
 
-        // Dizileri tek kayıtta topla; geçmiş en yeniden eskiye sıralı
-        const groups = new Map();
-        for (const h of hist) {
-          const isEp = h.type === "episode";
-          const obj = isEp ? h.show : h.movie;
-          if (!obj) continue;
-          const key = (isEp ? "tv:" : "mv:") + (obj.ids?.trakt ?? obj.title);
-          const date = h.watched_at ? h.watched_at.slice(0, 10) : null;
-          let g = groups.get(key);
-          if (!g) { g = { series: isEp, en: obj.title, tmdb: obj.ids?.tmdb, date: null, first: null, count: 0, ep: null }; groups.set(key, g); }
-          g.count++;
-          if (date && (!g.first || date < g.first)) g.first = date;
-          if (date && (!g.date || date > g.date)) {
-            g.date = date;
-            if (isEp && h.episode) g.ep = { season: h.episode.season ?? null, episode: h.episode.number ?? null, episode_title: h.episode.title || null };
-          }
-        }
-
-        // Türkçe adları TMDB'den al (arşivdeki kayıtlarla eşleşsin diye)
-        const list = [...groups.values()];
-        if (TMDB_API_KEY) {
-          let done = 0;
-          await pool(list.filter((g) => g.tmdb), 6, async (g) => {
-            try {
-              const j = await (await fetch(`https://api.themoviedb.org/3/${g.series ? "tv" : "movie"}/${g.tmdb}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=tr-TR`)).json();
-              g.tr = (g.series ? j.name : j.title) || null;
-            } catch {}
-            msg(`Türkçe adlar bulunuyor… ${++done}/${list.length}`);
-          });
-        }
-
-        const existing = new Map(movies.map((m) => [loose(m.title), m]));
-        const items = list.map((g) => {
-          const target = existing.get(loose(g.tr || "")) || existing.get(loose(g.en)) || null;
-          return {
-            title: g.tr || g.en, series: g.series, date: g.date, first: g.first, count: g.count, ep: g.ep, target, exists: !!target,
-            update: !!(target && g.series && g.date && (!target.watched_date || g.date > target.watched_date))
-              || !!(target && g.first && (!target.started_date || g.first < target.started_date)),
-          };
-        }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+        const items = await buildTraktItems(hist, msg);
         msg("");
         showImportPreview(items, "");
       } catch (e) {
@@ -2500,9 +2519,18 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
       const chosen = importItems.filter((i) => i.checked && canPick(i));
       if (!chosen.length) return;
       const platform = $("importPlatform").value || null;
-      const btn = $("importGo"); btn.disabled = true; btn.textContent = "Bölümler eşleştiriliyor…";
-      await resolveEpisodeNumbers(chosen, (n, t) => { btn.textContent = `Bölümler eşleştiriliyor… ${n}/${t}`; });
-      btn.textContent = "Aktarılıyor…";
+      const btn = $("importGo"); btn.disabled = true;
+      const { added, updated, listed, errMsg } = await applyImport(chosen, platform, (t) => { btn.textContent = t; });
+      if (errMsg) { toast("Bazı kayıtlar aktarılamadı: " + errMsg, "err"); renderImport(); return; }
+      closeModal("importModal");
+      toast([added ? `${added} kayıt eklendi` : "", updated ? `${updated} kayıt güncellendi` : "", listed ? `${listed} yapım İzleyeceklerim'e eklendi` : ""].filter(Boolean).join(" · ") || "Değişiklik yok");
+    }
+
+    // Seçilen kayıtları arşive ekler / günceller (elle ve otomatik aktarmada ortak)
+    async function applyImport(chosen, platform, status = () => {}) {
+      status("Bölümler eşleştiriliyor…");
+      await resolveEpisodeNumbers(chosen, (n, t) => status(`Bölümler eşleştiriliyor… ${n}/${t}`));
+      status("Aktarılıyor…");
       const epFields = (i) => i.series && i.ep ? { season: i.ep.season, episode: i.ep.episode, episode_title: i.ep.episode_title } : {};
 
       // 1) Yeni kayıtlar
@@ -2563,11 +2591,87 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
         updated++;
       }
       render();
-      if (added || listed) { fillPosters(); fillMeta(); }
+      if (added || listed) { fillPosters(); fillMeta(); fillPlatforms(); }
       updateWatchBadge();
-      if (errMsg) { toast("Bazı kayıtlar aktarılamadı: " + errMsg, "err"); renderImport(); return; }
-      closeModal("importModal");
-      toast([added ? `${added} kayıt eklendi` : "", updated ? `${updated} kayıt güncellendi` : "", listed ? `${listed} yapım İzleyeceklerim'e eklendi` : ""].filter(Boolean).join(" · ") || "Değişiklik yok");
+      return { added, updated, listed, errMsg };
+    }
+
+    // ---------- Trakt otomatik eşitleme ----------
+    // Ayar Supabase kullanıcı bilgisinde tutulur; böylece telefon ve bilgisayar aynı ayarı ve
+    // "en son hangi Trakt kaydına kadar eşitlendi" bilgisini paylaşır. Demo modunda tarayıcıda.
+    const TRAKT_PREF_KEY = "film-arsivi-trakt-prefs";
+    function traktPrefs() {
+      const m = session?.user?.user_metadata || {};
+      let local = {};
+      try { local = JSON.parse(localStorage.getItem(TRAKT_PREF_KEY)) || {}; } catch {}
+      const src = DEMO ? local : m;
+      return { user: src.trakt_user || localStorage.getItem("film-arsivi-trakt-user") || "", auto: !!src.trakt_auto, lastId: Number(src.trakt_last_id) || 0, lastAt: src.trakt_last_at || null };
+    }
+    async function saveTraktPrefs(p) {
+      const data = {};
+      if ("user" in p) data.trakt_user = p.user;
+      if ("auto" in p) data.trakt_auto = p.auto;
+      if ("lastId" in p) data.trakt_last_id = p.lastId;
+      if ("lastAt" in p) data.trakt_last_at = p.lastAt;
+      if (DEMO || !db) {
+        let local = {};
+        try { local = JSON.parse(localStorage.getItem(TRAKT_PREF_KEY)) || {}; } catch {}
+        try { localStorage.setItem(TRAKT_PREF_KEY, JSON.stringify({ ...local, ...data })); } catch {}
+        return;
+      }
+      const { data: res, error } = await db.auth.updateUser({ data });
+      if (error) { console.error(error); return; }
+      if (res?.user && session) session = { ...session, user: res.user };
+    }
+
+    function renderTraktAuto() {
+      const p = traktPrefs();
+      $("traktAuto").checked = p.auto;
+      $("traktAutoInfo").textContent = p.auto
+        ? (p.lastAt ? `Son eşitleme: ${new Date(p.lastAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}` : "Henüz eşitlenmedi")
+        : "";
+    }
+
+    let traktSyncing = false, traktLastTry = 0;
+    async function autoTraktSync({ force = false } = {}) {
+      if (traktSyncing || loading || !TRAKT_CLIENT_ID || (!DEMO && !session)) return;
+      const p = traktPrefs();
+      if (!p.auto || !p.user) return;
+      if (!force && Date.now() - traktLastTry < 5 * 60 * 1000) return;   // en fazla 5 dakikada bir
+      traktSyncing = true; traktLastTry = Date.now();
+      try {
+        // İlk eşitlemede tüm geçmiş, sonrakilerde yalnızca son eşitlemeden sonra Trakt'a düşen kayıtlar
+        let hist = await traktHistory(p.user, null, p.lastId ? { maxPages: 5, afterId: p.lastId } : {});
+        const maxId = hist.reduce((a, h) => Math.max(a, h.id || 0), p.lastId);
+        if (p.lastId) hist = hist.filter((h) => h.id > p.lastId);
+        let res = { added: 0, updated: 0, listed: 0, errMsg: "" };
+        if (hist.length) {
+          const items = (await buildTraktItems(hist)).filter((i) => !i.exists || i.update);
+          if (items.length) res = await applyImport(items, null);
+        }
+        if (!res.errMsg) await saveTraktPrefs({ lastId: maxId, lastAt: new Date().toISOString() });
+        renderTraktAuto();
+        const parts = [res.added ? `${res.added} yeni kayıt` : "", res.updated ? `${res.updated} kayıt güncellendi` : ""].filter(Boolean);
+        if (res.errMsg) toast("Trakt eşitlemesinde bazı kayıtlar aktarılamadı: " + res.errMsg, "err");
+        else if (parts.length) toast(`Trakt eşitlendi · ${parts.join(" · ")}`);
+        else if (force) toast("Trakt eşitlendi · yeni bir şey yok");
+      } catch (e) {
+        console.error(e);
+        if (force || !p.lastAt) toast(e.message || "Trakt'a bağlanılamadı.", "err");
+      } finally { traktSyncing = false; }
+    }
+
+    async function onTraktAutoToggle(e) {
+      const on = e.target.checked;
+      const user = $("traktUser").value.trim() || traktPrefs().user;
+      if (on && !user) { e.target.checked = false; $("traktMsg").textContent = "Önce Trakt kullanıcı adını yaz."; $("traktMsg").className = "text-xs mt-2 text-[#e87c03]"; return; }
+      if (on && !TRAKT_CLIENT_ID) { e.target.checked = false; return; }
+      const prev = traktPrefs();
+      // Kullanıcı adı değiştiyse eşitlemeye baştan başla
+      await saveTraktPrefs({ auto: on, user, ...(prev.user !== user ? { lastId: 0, lastAt: null } : {}) });
+      try { localStorage.setItem("film-arsivi-trakt-user", user); } catch {}
+      renderTraktAuto();
+      if (on) { toast("Otomatik eşitleme açıldı · Trakt geçmişin alınıyor…"); autoTraktSync({ force: true }); }
     }
 
     function askDelete(movie) {
@@ -2690,6 +2794,9 @@ addEventListener("message",e=>{if(e.origin===O&&e.data&&e.data.type==="filmarsiv
     $("importBack").addEventListener("click", openImport);
     $("importGo").addEventListener("click", doImport);
     $("traktGo").addEventListener("click", fromTrakt);
+    $("traktAuto").addEventListener("change", onTraktAutoToggle);
+    // Ana ekrandan açılan uygulama arka plandan geri gelince de eşitle
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoTraktSync(); });
     $("exportCsv").addEventListener("click", exportCsv);
     $("wlSearch").addEventListener("input", (e) => { clearTimeout(wlTimer); const q = e.target.value.trim(); wlTimer = setTimeout(() => searchWatch(q), 400); });
     $("wlSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(wlTimer); searchWatch(e.target.value.trim()); } });
